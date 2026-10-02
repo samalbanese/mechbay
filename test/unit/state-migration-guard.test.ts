@@ -1,7 +1,8 @@
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import Store from 'electron-store'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StateManager } from '../../src/main/state-manager'
 import { LogStore, prepareLogStore } from '../../src/main/log-store'
 import {
@@ -14,6 +15,8 @@ import type { Deployment } from '../../src/shared/types'
 import { JsonFileStore } from '../helpers/json-file-store'
 
 const FIXTURE = path.join(__dirname, '../fixtures/state/v2-mechbay-1.4.0.json')
+
+vi.mock('electron', () => ({ default: {} }))
 
 describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
   let dir: string
@@ -60,6 +63,33 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
 
   it('writes a byte-identical backup of the old file before upgrading', () => {
     new StateManager(new JsonFileStore(file), dir)
+    const found = backups('v2')
+    expect(found).toHaveLength(1)
+    expect(readFileSync(path.join(dir, found[0])).equals(original)).toBe(true)
+  })
+
+  it('guards the v1.4.0 upgrade using the production electron-store class', () => {
+    const store = new Store({ name: 'mechbay-state', cwd: dir })
+    const manager = new StateManager(store, dir)
+    const before = fixtureState()
+    expect(manager.getState().version).toBe(CURRENT_SCHEMA_VERSION)
+    expect(manager.getHealth()).toEqual({ ok: true })
+    expect(manager.startedFresh()).toBe(false)
+    expect(manager.getState().facilities.map((f) => [f.id, f.name, f.path])).toEqual(
+      before.facilities.map((f) => [f.id, f.name, f.path])
+    )
+    expect(manager.getState().deployments.map((d) => [d.id, d.status, d.summary])).toEqual(
+      before.deployments.map((d) => [d.id, d.status, d.summary])
+    )
+    for (const companion of before.companions) {
+      expect(computeServiceRecord(companion.id, manager.getState().deployments)).toEqual(
+        computeServiceRecord(companion.id, before.deployments as unknown as Deployment[])
+      )
+    }
+    expect(manager.takeLegacyLogChunks()).toEqual(before.logChunks)
+    const saved = store.get('state') as { version: number; logChunks: unknown[] }
+    expect(saved.version).toBe(CURRENT_SCHEMA_VERSION)
+    expect(saved.logChunks).toEqual(before.logChunks)
     const found = backups('v2')
     expect(found).toHaveLength(1)
     expect(readFileSync(path.join(dir, found[0])).equals(original)).toBe(true)
