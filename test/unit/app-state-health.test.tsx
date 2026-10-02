@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import type { MechbayBridge } from '../../src/shared/bridge'
 import type { AppState, StateHealth } from '../../src/shared/types'
 import App from '../../src/renderer/src/App'
@@ -10,13 +11,13 @@ vi.mock('phaser', () => ({
     AUTO: 0,
     Scale: { FIT: 0, CENTER_BOTH: 0 },
     Game: class {
-      destroy(): void {}
+      destroy = vi.fn<() => void>()
     }
   }
 }))
 vi.mock('../../src/renderer/src/game/BayScene', () => ({
   BayScene: class {
-    setState(): void {}
+    setState = vi.fn<() => void>()
   }
 }))
 vi.mock('../../src/renderer/src/audio/sfx', () => ({
@@ -96,5 +97,19 @@ describe('saved bay health in App', () => {
     act(() => emitHealth({ ok: true, writeError: 'EPERM' }))
     await act(async () => resolveHealth({ ok: true }))
     await waitFor(() => expect(screen.getByText('NOT SAVING')).toBeTruthy())
+  })
+
+  it('ignores health responses from a cleaned-up StrictMode subscription', async () => {
+    const resolveHealth: ((health: StateHealth) => void)[] = []
+    window.mechbay.getStateHealth = () => new Promise((resolve) => resolveHealth.push(resolve))
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>
+    )
+    expect(resolveHealth).toHaveLength(2)
+    act(() => emitHealth({ ok: true, writeError: 'EPERM' }))
+    await act(async () => resolveHealth.forEach((resolve) => resolve({ ok: true })))
+    expect(screen.getByText('NOT SAVING')).toBeTruthy()
   })
 })

@@ -73,8 +73,10 @@ function App(): React.JSX.Element {
 
   // Subscribe to IPC state (logs arrive through useMissionLogs)
   useEffect(() => {
+    let active = true
     let healthChanged = false
     const receiveHealth = (health: StateHealth): void => {
+      if (!active) return
       setStateHealth(health)
       if (health.ok && health.writeError !== undefined && !writeErrorSeenRef.current) {
         writeErrorSeenRef.current = true
@@ -137,6 +139,7 @@ function App(): React.JSX.Element {
     })
     const offRecovery = window.mechbay.onRecoveryZombies((zombies) => setRecoveryZombies(zombies))
     return () => {
+      active = false
       offState()
       offHealth()
       offRecovery()
