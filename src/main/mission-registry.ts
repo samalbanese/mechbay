@@ -12,6 +12,7 @@ export interface MissionHandle {
  */
 export class MissionRegistry {
   private readonly handles = new Map<string, MissionHandle>()
+  private readonly stopping = new Map<string, Promise<void>>()
   private readonly runs = new Set<Promise<void>>()
   private closingNow = false
 
@@ -26,16 +27,24 @@ export class MissionRegistry {
   }
 
   set(missionId: string, handle: MissionHandle): void {
-    this.handles.set(missionId, handle)
+    const tracked: MissionHandle = { abort: () => this.stop(missionId, handle) }
+    this.handles.set(missionId, tracked)
     // An agent that finished starting after closing began: stop it now, or
     // it would outlive MechBay.
-    if (this.closingNow) {
-      void Promise.resolve()
-        .then(() => handle.abort())
-        .catch((err) => {
-          console.error(`[shutdown] abort failed for late mission ${missionId}:`, err)
-        })
-    }
+    if (this.closingNow) void tracked.abort()
+  }
+
+  private stop(missionId: string, handle: MissionHandle): Promise<void> {
+    const pending = this.stopping.get(missionId)
+    if (pending) return pending
+    const stopping = Promise.resolve()
+      .then(() => handle.abort())
+      .catch((err) => {
+        console.error(`[missions] stopping ${missionId} failed:`, err)
+      })
+      .finally(() => this.stopping.delete(missionId))
+    this.stopping.set(missionId, stopping)
+    return stopping
   }
 
   get(missionId: string): MissionHandle | undefined {
@@ -50,6 +59,10 @@ export class MissionRegistry {
     return [...this.handles.keys()]
   }
 
+  stoppingIds(): string[] {
+    return [...this.stopping.keys()]
+  }
+
   /** Follow a launched mission until it has written its outcome, log and memory. */
   track(run: Promise<void>): void {
     const settled = run.then(
@@ -62,19 +75,25 @@ export class MissionRegistry {
 
   /** Stop every running agent; gives up waiting after `timeoutMs`. Never rejects. */
   async abortAll(timeoutMs: number): Promise<void> {
-    // Through a promise, so a handle that throws instead of rejecting cannot
-    // stop the others from being aborted.
+    // A mission can finish and lose its handle while its process tree is
+    // still stopping. Keep waiting for that stop too.
     await withTimeout(
-      Promise.allSettled(
-        [...this.handles.values()].map((h) => Promise.resolve().then(() => h.abort()))
-      ),
+      Promise.allSettled([
+        ...[...this.handles.values()].map((h) => h.abort()),
+        ...this.stopping.values()
+      ]),
       timeoutMs
     )
   }
 
   /** Wait for every launched mission to save its outcome; gives up after `timeoutMs`. Never rejects. */
   async settleAll(timeoutMs: number): Promise<void> {
-    await withTimeout(Promise.all([...this.runs]), timeoutMs)
+    // A launch may register its stop after abortAll's sweep. Once the runs
+    // have saved, keep waiting for those late stops within the same budget.
+    await withTimeout(
+      Promise.all([...this.runs]).then(() => Promise.allSettled([...this.stopping.values()])),
+      timeoutMs
+    )
   }
 }
 

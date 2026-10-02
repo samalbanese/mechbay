@@ -167,6 +167,81 @@ describe('recall', () => {
     await vi.waitFor(() => expect(runs.map((r) => r.prompt)).toEqual(['first', 'second']))
   })
 
+  it('refuses to redeploy a mech until its stop settles, even if its agent survives', async () => {
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner, runs } = controlled({ ignoreAbort: true })
+    const delayedRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => {
+        const result = await runner.spawn(...args)
+        return {
+          ...result,
+          abort: async () => {
+            await result.abort()
+            await stopping
+          }
+        }
+      }
+    }
+    const { state, missions, deploy, abort } = setup(delayedRunner, 1)
+    const { deploymentId } = await deploy(0)
+    await vi.waitFor(() => expect(missions.ids()).toEqual([deploymentId]))
+    const recall = abort(deploymentId)
+    try {
+      await vi.waitFor(() => expect(runs[0].aborted).toBe(true))
+      await expect(deploy(0)).rejects.toThrow(
+        `${state.getState().companions[0].name} is still standing down from its last mission. Try again in a few seconds.`
+      )
+      expect(runs).toHaveLength(1)
+      finishStop()
+      await recall
+      await deploy(0)
+      await vi.waitFor(() => expect(runs).toHaveLength(2))
+    } finally {
+      finishStop()
+      await recall
+    }
+  })
+
+  it('holds the concurrency slot after a recalled mission ends until its stop settles', async () => {
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner, runs } = controlled()
+    const delayedRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => {
+        const result = await runner.spawn(...args)
+        return {
+          ...result,
+          abort: async () => {
+            await result.abort()
+            await stopping
+          }
+        }
+      }
+    }
+    const { missions, deploy, abort, mission } = setup(delayedRunner, 1)
+    const { deploymentId } = await deploy(0, 'first')
+    const queued = await deploy(1, 'second')
+    await vi.waitFor(() => expect(missions.ids()).toEqual([deploymentId]))
+    const recall = abort(deploymentId)
+    try {
+      await vi.waitFor(() => expect(runs[0].aborted).toBe(true))
+      await vi.waitFor(() => expect(missions.ids()).not.toContain(deploymentId))
+      await deploy(2, 'third')
+      await new Promise((r) => setTimeout(r, 50))
+      expect(runs).toHaveLength(1)
+      expect(mission(queued.deploymentId)?.status).toBe('queued')
+      finishStop()
+      await recall
+      await vi.waitFor(() => expect(runs.map((r) => r.prompt)).toEqual(['first', 'second']))
+    } finally {
+      finishStop()
+      await recall
+    }
+  })
+
   it('a late exit with code 0 cannot turn a recall into a success', async () => {
     const { runner, runs } = controlled({ ignoreAbort: true })
     const { missions, deploy, abort, mission } = setup(runner)
@@ -213,6 +288,84 @@ describe('recall', () => {
     release()
     await vi.waitFor(() => expect(runs[0]?.aborted).toBe(true))
     expect(mission(deploymentId)?.status).toBe('cancelled')
+  })
+
+  it('tracks a stop recalled while starting even after the mission handle is removed', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner, runs } = controlled()
+    const slowRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => {
+        await gate
+        const result = await runner.spawn(...args)
+        return {
+          ...result,
+          abort: async () => {
+            await result.abort()
+            await stopping
+          }
+        }
+      }
+    }
+    const { missions, deploy, abort, mission } = setup(slowRunner)
+    try {
+      const { deploymentId } = await deploy(0)
+      await vi.waitFor(() => expect(mission(deploymentId)?.status).toBe('working'))
+      await abort(deploymentId)
+      release()
+      await vi.waitFor(() => expect(runs[0]?.aborted).toBe(true))
+      await vi.waitFor(() => expect(missions.ids()).toEqual([]))
+      expect(missions.stoppingIds()).toEqual([deploymentId])
+      finishStop()
+      await vi.waitFor(() => expect(missions.stoppingIds()).toEqual([]))
+    } finally {
+      release()
+      finishStop()
+    }
+  })
+
+  it('reruns the queue when a late recall stop settles even if its agent survives', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner, runs } = controlled({ ignoreAbort: true })
+    let launching = 0
+    const slowRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => {
+        if (launching++ === 0) await gate
+        const result = await runner.spawn(...args)
+        return {
+          ...result,
+          abort: async () => {
+            await result.abort()
+            await stopping
+          }
+        }
+      }
+    }
+    const { missions, deploy, abort, mission } = setup(slowRunner, 1)
+    try {
+      const { deploymentId } = await deploy(0, 'first')
+      await vi.waitFor(() => expect(mission(deploymentId)?.status).toBe('working'))
+      await abort(deploymentId)
+      release()
+      await vi.waitFor(() => expect(missions.stoppingIds()).toEqual([deploymentId]))
+      const queued = await deploy(1, 'second')
+      await new Promise((r) => setTimeout(r, 50))
+      expect(runs).toHaveLength(1)
+      expect(mission(queued.deploymentId)?.status).toBe('queued')
+      finishStop()
+      await vi.waitFor(() => expect(runs.map((r) => r.prompt)).toEqual(['first', 'second']))
+      expect(missions.ids()).toContain(deploymentId)
+    } finally {
+      release()
+      finishStop()
+    }
   })
 })
 
@@ -314,6 +467,74 @@ describe('agent output failures', () => {
 })
 
 describe('shutdownMissions', () => {
+  it('waits for a stop registered while a starting mission is finishing during shutdown', async () => {
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    let finishRun!: () => void
+    const run = new Promise<void>((r) => (finishRun = r))
+    const { runner } = controlled()
+    const { state, missions } = setup(runner)
+    missions.track(run)
+    let done = false
+    const shutdown = shutdownMissions({
+      state,
+      missions,
+      logs: { flushAll: vi.fn() },
+      timeoutMs: 2000
+    }).then(() => {
+      done = true
+    })
+    try {
+      // The initial abort sweep has finished. The launch registers its handle later.
+      await new Promise((r) => setTimeout(r, 20))
+      missions.set('late', { abort: () => stopping })
+      missions.delete('late')
+      finishRun()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(done).toBe(false)
+      finishStop()
+      await shutdown
+      expect(done).toBe(true)
+    } finally {
+      finishRun()
+      finishStop()
+      await shutdown
+    }
+  })
+
+  it('waits for a pending stop after its mission handle has been deleted', async () => {
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner } = controlled()
+    const { state, missions } = setup(runner)
+    const stop = vi.fn(() => stopping)
+    missions.set('recalled', { abort: stop })
+    const firstStop = missions.get('recalled')!.abort()
+    const repeatedStop = missions.get('recalled')!.abort()
+    missions.delete('recalled')
+    let done = false
+    const shutdown = shutdownMissions({
+      state,
+      missions,
+      logs: { flushAll: vi.fn() },
+      timeoutMs: 2000
+    }).then(() => {
+      done = true
+    })
+    try {
+      await new Promise((r) => setTimeout(r, 50))
+      expect(done).toBe(false)
+      expect(firstStop).toBe(repeatedStop)
+      expect(stop).toHaveBeenCalledTimes(1)
+      finishStop()
+      await shutdown
+      expect(done).toBe(true)
+    } finally {
+      finishStop()
+      await shutdown
+    }
+  })
+
   it('recalls running missions, cancels queued ones, and flushes logs', async () => {
     const { runner, runs } = controlled()
     const { state, missions, deploy, mission } = setup(runner, 1)
@@ -346,12 +567,18 @@ describe('shutdownMissions', () => {
     const flushAll = vi.fn()
     const begun = Date.now()
     // The controllable runner's abort resolves at once, so model a hung stop.
-    missions.set('hung', { abort: () => new Promise<void>(() => {}) })
-    await shutdownMissions({ state, missions, logs: { flushAll }, timeoutMs: 200 })
-    expect(Date.now() - begun).toBeLessThan(2000)
-    expect(abortAll).toHaveBeenCalledWith(200)
-    expect(flushAll).toHaveBeenCalled()
-    missions.delete('hung')
+    let finishHung!: () => void
+    const hung = new Promise<void>((r) => (finishHung = r))
+    missions.set('hung', { abort: () => hung })
+    try {
+      await shutdownMissions({ state, missions, logs: { flushAll }, timeoutMs: 200 })
+      expect(Date.now() - begun).toBeLessThan(2000)
+      expect(abortAll).toHaveBeenCalledWith(200)
+      expect(flushAll).toHaveBeenCalled()
+    } finally {
+      finishHung()
+      missions.delete('hung')
+    }
   })
 
   it('sends no new mission once MechBay is closing', async () => {

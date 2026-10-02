@@ -57,6 +57,26 @@ describe('mission queue rules', () => {
     expect(missionsToStart(state(list)).map((x) => x.id)).toEqual(['q2', 'q3'])
   })
 
+  it('keeps a cancelled mission in its slot while its stop is pending', () => {
+    const list = [d('recalled', 'm1', 'cancelled', 1), d('q', 'm2', 'queued', 2)]
+    const holding = new Set(['recalled'])
+    expect(freeSlots(state(list, 1), holding)).toBe(0)
+    expect(missionsToStart(state(list, 1), holding)).toEqual([])
+    expect(freeSlots(state(list, 1))).toBe(1)
+  })
+
+  it('keeps a stopping mech busy without counting its active mission twice', () => {
+    const list = [
+      d('recalled', 'm1', 'cancelled', 1),
+      d('running', 'm2', 'working', 2),
+      d('same-mech', 'm1', 'queued', 3),
+      d('other-mech', 'm3', 'queued', 4)
+    ]
+    const holding = new Set(['recalled', 'running'])
+    expect(freeSlots(state(list), holding)).toBe(1)
+    expect(missionsToStart(state(list), holding).map((x) => x.id)).toEqual(['other-mech'])
+  })
+
   it('falls back to 3 at once when the saved limit is damaged, so the queue never stalls or floods', () => {
     const queued = ['m1', 'm2', 'm3', 'm4', 'm5'].map((m, i) => d(`q-${m}`, m, 'queued', i))
     for (const damaged of [
