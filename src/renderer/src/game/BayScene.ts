@@ -223,6 +223,8 @@ export class BayScene extends Phaser.Scene {
   private smokeEmitters = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>()
   private crackleTimers = new Map<string, Phaser.Time.TimerEvent>()
   private damageLights = new Map<string, Phaser.GameObjects.Image>()
+  /** The one-shot click that recovers a downed mech, so it can be removed. */
+  private recoverHandlers = new Map<string, () => void>()
   private unavailableLabels = new Map<string, Phaser.GameObjects.Text>()
   private completionBubbles = new Set<Phaser.GameObjects.Container>()
 
@@ -412,7 +414,9 @@ export class BayScene extends Phaser.Scene {
       this.buildAtmosphere()
       this.buildRadar()
     }
-    for (const [id, link] of this.dataLinks) this.startDataLink(id, link.facilityId)
+    // A snapshot: startDataLink deletes and re-adds the entry, which a live
+    // Map loop would visit again forever.
+    for (const [id, link] of [...this.dataLinks]) this.startDataLink(id, link.facilityId)
     for (const [facilityId] of [...this.holoRings]) {
       this.stopHoloRing(facilityId)
       this.startHoloRing(facilityId)
@@ -2766,6 +2770,8 @@ export class BayScene extends Phaser.Scene {
   applyDeadInField(companionId: string): void {
     const sprite = this.mechSprites.get(companionId)
     if (!sprite) return
+    // A mech can fail again before anyone clicks it: one set of effects each.
+    this.clearDeadInField(companionId)
 
     sprite.setTint(0x666666)
     sprite.setAlpha(0.7)
@@ -2827,12 +2833,14 @@ export class BayScene extends Phaser.Scene {
     // pointerdown for recovery also means a stray drag attempt on a dead
     // mech can't accidentally both snap-home AND walk-home.
     this.input.setDraggable(sprite, false)
-    sprite.once('pointerdown', () => {
+    const recover = (): void => {
       this.clearDeadInField(companionId)
       sfx.play('power-up', { pan: this.panFor(sprite.x) })
       const companion = this.state?.companions.find((c) => c.id === companionId)
       if (companion) void this.walkTo(companionId, companion.homeTile)
-    })
+    }
+    this.recoverHandlers.set(companionId, recover)
+    sprite.once('pointerdown', recover)
   }
 
   private clearDeadInField(companionId: string): void {
@@ -2855,6 +2863,13 @@ export class BayScene extends Phaser.Scene {
       this.tweens.killTweensOf(warning)
       warning.destroy()
       this.damageLights.delete(companionId)
+    }
+    // A mech stood up some other way must not keep a stale recovery click,
+    // or selecting it mid-mission would walk it home.
+    const recover = this.recoverHandlers.get(companionId)
+    if (recover) {
+      sprite?.off('pointerdown', recover)
+      this.recoverHandlers.delete(companionId)
     }
   }
 
@@ -3390,6 +3405,8 @@ export class BayScene extends Phaser.Scene {
     for (const action of actions) {
       switch (action.kind) {
         case 'walk-to-facility': {
+          // Sent out again from the panel while downed: it stands back up.
+          this.clearDeadInField(action.companionId)
           const facility = next.facilities.find((candidate) => candidate.id === action.facilityId)
           if (facility) {
             void this.walkTo(action.companionId, this.facilityStandTile(facility.tile), {
