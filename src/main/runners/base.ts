@@ -36,6 +36,39 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return key === undefined ? undefined : env[key]
 }
 
+// A Windows path without a drive or share still depends on the current drive.
+function isAbsoluteDir(file: string, platform: NodeJS.Platform): boolean {
+  const win = platform === 'win32'
+  const p = win ? path.win32 : path.posix
+  return p.isAbsolute(file) && (!win || p.parse(file).root.length > 1)
+}
+
+const unquote = (dir: string): string => dir.replace(/^"(.*)"$/, '$1')
+
+/**
+ * The child's environment with empty and relative PATH entries removed. An
+ * agent's own shims run bare names (npm's run `node`), and an entry like '.'
+ * would find those in the project folder.
+ */
+export function withAbsolutePath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const sep = platform === 'win32' ? ';' : ':'
+  const safe = { ...env }
+  for (const key of Object.keys(safe)) {
+    if (key.toUpperCase() !== 'PATH' || safe[key] === undefined) continue
+    safe[key] = safe[key]
+      .split(sep)
+      .filter((raw) => {
+        const dir = unquote(raw)
+        return dir !== '' && isAbsoluteDir(dir, platform)
+      })
+      .join(sep)
+  }
+  return safe
+}
+
 /** Resolve installed tools without searching the project's current directory. */
 export async function resolveOnPath(
   cmd: string,
@@ -48,9 +81,7 @@ export async function resolveOnPath(
   const exts = win
     ? (envValue(env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
     : ['']
-  // A Windows path without a drive or share still depends on the current drive.
-  const isAbsolute = (file: string): boolean =>
-    p.isAbsolute(file) && (!win || p.parse(file).root.length > 1)
+  const isAbsolute = (file: string): boolean => isAbsoluteDir(file, platform)
   const firstRunnable = async (base: string): Promise<string | null> => {
     const candidates =
       win && !exts.some((ext) => base.toLowerCase().endsWith(ext.toLowerCase()))
@@ -81,7 +112,7 @@ export async function resolveOnPath(
   if (isAbsolute(cmd)) return firstRunnable(cmd)
   if (/[\\/]/.test(cmd) || (win && cmd.includes(':'))) return null
   for (const raw of (envValue(env, 'PATH') ?? '').split(win ? ';' : ':')) {
-    const dir = raw.replace(/^"(.*)"$/, '$1')
+    const dir = unquote(raw)
     if (!dir || !isAbsolute(dir)) continue
     const file = await firstRunnable(p.join(dir, cmd))
     if (file) return file
@@ -139,14 +170,15 @@ export abstract class CliRunner implements Runner {
       // everything it started. Windows keeps the default (no extra console
       // window); taskkill /T finds the tree there.
       detached: this.platform !== 'win32',
-      ...(this.platform === 'win32'
-        ? {
-            // npm shims invoke bare node, which must not resolve inside the project.
-            env: { ...process.env, ...options?.env, NoDefaultCurrentDirectoryInExePath: '1' }
-          }
-        : options?.env
-          ? { env: { ...process.env, ...options.env } }
-          : {})
+      env: withAbsolutePath(
+        {
+          ...process.env,
+          ...options?.env,
+          // npm shims invoke bare node, which must not resolve inside the project.
+          ...(this.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+        },
+        this.platform
+      )
     }
     const child = this.spawnProcess(file, this.buildArgs(prompt, options ?? {}), spawnOptions)
 

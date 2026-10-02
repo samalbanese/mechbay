@@ -4,7 +4,7 @@ import { Readable } from 'stream'
 import { lstatSync } from 'fs'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import path from 'path'
-import { CliRunner, resolveOnPath } from '../../src/main/runners/base'
+import { CliRunner, resolveOnPath, withAbsolutePath } from '../../src/main/runners/base'
 import { CodexRunner } from '../../src/main/runners/codex'
 
 const cleanupPaths: string[] = []
@@ -132,6 +132,32 @@ describe('resolveOnPath', () => {
   })
 })
 
+describe('withAbsolutePath', () => {
+  it('drops empty, relative and drive-relative PATH entries on Windows, whatever the key case', () => {
+    const env = withAbsolutePath(
+      {
+        Path: String.raw`.;C:\nodejs;;bin;C:tools;"C:\Program Files\Git\cmd";\\server\share\bin`,
+        HOME: 'kept'
+      },
+      'win32'
+    )
+    expect(env).toEqual({
+      Path: String.raw`C:\nodejs;"C:\Program Files\Git\cmd";\\server\share\bin`,
+      HOME: 'kept'
+    })
+  })
+  it('drops relative PATH entries on macOS and Linux', () => {
+    expect(
+      withAbsolutePath({ PATH: '.:/usr/local/bin::node_modules/.bin:/usr/bin' }, 'linux')
+    ).toEqual({
+      PATH: '/usr/local/bin:/usr/bin'
+    })
+  })
+  it('leaves an environment without PATH alone', () => {
+    expect(withAbsolutePath({ HOME: '/home/pilot' }, 'linux')).toEqual({ HOME: '/home/pilot' })
+  })
+})
+
 describe('resolved CLI launch', () => {
   it('spawns the resolved absolute path and protects nested Windows shim lookups', async () => {
     const child = new EventEmitter() as EventEmitter & { stdout: Readable; stderr: Readable }
@@ -180,7 +206,7 @@ describe('resolved CLI launch', () => {
     expect(spawnProcess).not.toHaveBeenCalled()
   })
 
-  it.skipIf(process.platform !== 'win32').each(['PATH', 'absolute'] as const)(
+  it.skipIf(process.platform !== 'win32').each(['PATH', 'absolute', 'dot-first PATH'] as const)(
     'ignores project-local agent and node shims with the inherited protection unset (%s)',
     async (lookup) => {
       const { root, bin } = await fixture()
@@ -194,7 +220,7 @@ describe('resolved CLI launch', () => {
       await executable(path.join(project, 'node.cmd'), '@echo HIJACK-NODE\r\n')
 
       class AgentRunner extends CliRunner {
-        protected command = lookup === 'PATH' ? 'agent' : path.join(bin, 'agent.cmd')
+        protected command = lookup === 'absolute' ? path.join(bin, 'agent.cmd') : 'agent'
         protected buildArgs(): string[] {
           return []
         }
@@ -203,7 +229,9 @@ describe('resolved CLI launch', () => {
       const previousPath = process.env.PATH
       const previousProtection = process.env.NoDefaultCurrentDirectoryInExePath
       delete process.env.NoDefaultCurrentDirectoryInExePath
-      process.env.PATH = `${bin}${path.delimiter}${previousPath ?? ''}`
+      // A relative entry such as '.' points the shim's bare `node` at the project.
+      const first = lookup === 'dot-first PATH' ? `.${path.delimiter}` : ''
+      process.env.PATH = `${first}${bin}${path.delimiter}${previousPath ?? ''}`
       let result: Awaited<ReturnType<AgentRunner['spawn']>> | undefined
       try {
         const runner = new AgentRunner(lookup === 'absolute' ? { which: async (cmd) => cmd } : {})
