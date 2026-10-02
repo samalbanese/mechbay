@@ -1,4 +1,7 @@
 import { spawn as nodeSpawn, ChildProcess } from 'child_process'
+import { constants } from 'fs'
+import { access, stat } from 'fs/promises'
+import path from 'path'
 import { StringDecoder } from 'string_decoder'
 import crossSpawn from 'cross-spawn'
 import type { Runner, RunnerSpawnOptions, SpawnResult, RunnerChunk } from './types'
@@ -28,14 +31,53 @@ export interface CliRunnerDeps {
   killTree?: (child: ChildProcess) => Promise<void>
 }
 
-export async function defaultWhich(cmd: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const checker = nodeSpawn(process.platform === 'win32' ? 'where.exe' : 'which', [cmd])
-    let out = ''
-    checker.stdout?.on('data', (d) => (out += d.toString()))
-    checker.on('exit', (code) => resolve(code === 0 ? out.trim().split(/\r?\n/)[0] : null))
-    checker.on('error', () => resolve(null))
-  })
+function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).find((key) => key.toUpperCase() === name)
+  return key === undefined ? undefined : env[key]
+}
+
+/** Resolve installed tools without searching the project's current directory. */
+export async function resolveOnPath(
+  cmd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | null> {
+  if (!cmd) return null
+  const win = platform === 'win32'
+  const p = win ? path.win32 : path.posix
+  const exts = win
+    ? (envValue(env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+    : ['']
+  // A Windows path without a drive or share still depends on the current drive.
+  const isAbsolute = (file: string): boolean =>
+    p.isAbsolute(file) && (!win || p.parse(file).root.length > 1)
+  const firstRunnable = async (base: string): Promise<string | null> => {
+    const candidates =
+      win && !exts.some((ext) => base.toLowerCase().endsWith(ext.toLowerCase()))
+        ? exts.map((ext) => base + ext)
+        : [base]
+    for (const file of candidates) {
+      try {
+        if (!(await stat(file)).isFile()) continue
+        if (!win) await access(file, constants.X_OK)
+        return file
+      } catch {
+        // Missing, inaccessible, or non-executable candidates are not launchable.
+        continue
+      }
+    }
+    return null
+  }
+
+  if (isAbsolute(cmd)) return firstRunnable(cmd)
+  if (/[\\/]/.test(cmd) || (win && cmd.includes(':'))) return null
+  for (const raw of (envValue(env, 'PATH') ?? '').split(win ? ';' : ':')) {
+    const dir = raw.replace(/^"(.*)"$/, '$1')
+    if (!dir || !isAbsolute(dir)) continue
+    const file = await firstRunnable(p.join(dir, cmd))
+    if (file) return file
+  }
+  return null
 }
 
 export abstract class CliRunner implements Runner {
@@ -46,9 +88,9 @@ export abstract class CliRunner implements Runner {
   protected killTree: (child: ChildProcess) => Promise<void>
 
   constructor(deps: Partial<CliRunnerDeps> = {}) {
-    this.which = deps.which ?? defaultWhich
-    this.spawnProcess = deps.spawnProcess ?? (crossSpawn as typeof nodeSpawn)
     this.platform = deps.platform ?? process.platform
+    this.which = deps.which ?? ((cmd) => resolveOnPath(cmd, process.env, this.platform))
+    this.spawnProcess = deps.spawnProcess ?? (crossSpawn as typeof nodeSpawn)
     this.profileArgs = deps.profileArgs ?? []
     this.killTree =
       deps.killTree ?? ((child) => killProcessTree(child, { platform: this.platform }))
@@ -79,6 +121,8 @@ export abstract class CliRunner implements Runner {
   }
 
   async spawn(cwd: string, prompt: string, options?: RunnerSpawnOptions): Promise<SpawnResult> {
+    const file = await this.which(this.command)
+    if (file === null) throw new Error(`${this.command} was not found on PATH`)
     const spawnOptions = {
       cwd,
       shell: false,
@@ -86,13 +130,16 @@ export abstract class CliRunner implements Runner {
       // everything it started. Windows keeps the default (no extra console
       // window); taskkill /T finds the tree there.
       detached: this.platform !== 'win32',
-      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+      ...(this.platform === 'win32'
+        ? {
+            // npm shims invoke bare node, which must not resolve inside the project.
+            env: { ...process.env, ...options?.env, NoDefaultCurrentDirectoryInExePath: '1' }
+          }
+        : options?.env
+          ? { env: { ...process.env, ...options.env } }
+          : {})
     }
-    const child = this.spawnProcess(
-      this.command,
-      this.buildArgs(prompt, options ?? {}),
-      spawnOptions
-    )
+    const child = this.spawnProcess(file, this.buildArgs(prompt, options ?? {}), spawnOptions)
 
     const stdinPayload = this.stdinInput(prompt)
     if (stdinPayload !== null && child.stdin) {
