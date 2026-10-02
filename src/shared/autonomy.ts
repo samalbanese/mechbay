@@ -10,6 +10,10 @@ export type AutonomyLevel = 'read' | 'edit' | 'full'
 export const AUTONOMY_LEVELS: readonly AutonomyLevel[] = ['read', 'edit', 'full']
 export const DEFAULT_AUTONOMY: AutonomyLevel = 'edit'
 
+export function isAutonomyLevel(value: unknown): value is AutonomyLevel {
+  return typeof value === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(value)
+}
+
 export const AUTONOMY_LABELS: Record<AutonomyLevel, string> = {
   read: 'Read only',
   edit: 'Edit files',
@@ -67,7 +71,7 @@ export function effectiveAutonomy(
 ): AutonomyLevel | null {
   const support = autonomySupport(runtime)
   if (!support.enforced) return null
-  if (support.available[level]) return level
+  if (isAutonomyLevel(level) && support.available[level]) return level
   return AUTONOMY_LEVELS.find((l) => support.available[l]) ?? null
 }
 
