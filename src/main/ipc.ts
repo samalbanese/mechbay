@@ -380,6 +380,12 @@ export function registerIpc(opts: IpcDeps): void {
           `${companion.name} is already on a mission. Wait for it to return, or recall it first.`
         )
       }
+      const stopping = new Set(opts.missions.stoppingIds())
+      if (s.deployments.some((d) => d.companionId === companion.id && stopping.has(d.id))) {
+        throw new Error(
+          `${companion.name} is still standing down from its last mission. Try again in a few seconds.`
+        )
+      }
 
       // Every mission enters the queue; the scheduler decides when it starts.
       const secretsNow = collectSecretValues(opts)
@@ -668,7 +674,7 @@ export function startQueuedMissions(opts: IpcDeps): void {
   }
 
   for (;;) {
-    const next = missionsToStart(state.getState())[0]
+    const next = missionsToStart(state.getState(), new Set(opts.missions.stoppingIds()))[0]
     if (!next) return
     const s = state.getState()
     const companion = s.companions.find((c) => c.id === next.companionId)
@@ -865,9 +871,13 @@ async function runDeployment(
     opts.missions.set(deploymentId, { abort: () => started.abort() })
     // Recalled while the agent was starting: stop it now that it exists.
     if (isCancelled()) {
-      void started.abort().catch((err) => {
-        console.error(`[ipc] abort failed for recalled mission ${deploymentId}:`, err)
-      })
+      void opts.missions
+        .get(deploymentId)!
+        .abort()
+        .finally(() => startQueuedMissions(opts))
+        .catch((err) => {
+          console.error(`[ipc] restarting the queue after recalling ${deploymentId} failed:`, err)
+        })
     }
     const parser = new NarrationParser()
 
@@ -933,6 +943,9 @@ async function runDeployment(
   }
 
   const finalStatus: DeploymentStatus = exitCode === 0 ? 'completed' : 'failed'
+  // Save the mech's memory before an optional diff can outlast the quit budget.
+  const closing = opts.missions.closing
+  if (closing) recordMemory(companion, facility, taskPrompt, recalledAs(), secretValues)
   const diff = await computeDiffSummary(facility.path, baselineSha)
   const diffFields = diff
     ? {
@@ -976,13 +989,15 @@ async function runDeployment(
     ...(denials.length ? { permissionDenials: denials } : {})
   })
 
-  recordMemory(
-    companion,
-    facility,
-    taskPrompt,
-    isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
-    secretValues
-  )
+  if (!closing) {
+    recordMemory(
+      companion,
+      facility,
+      taskPrompt,
+      isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
+      secretValues
+    )
+  }
 }
 
 /**

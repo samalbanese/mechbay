@@ -53,16 +53,24 @@ export function concurrencyCap(raw: unknown): number {
   return Math.max(1, Math.floor(raw))
 }
 
-export function freeSlots(state: Pick<AppState, 'deployments' | 'settings'>): number {
-  const running = state.deployments.filter((d) => isActive(d.status)).length
+export function freeSlots(
+  state: Pick<AppState, 'deployments' | 'settings'>,
+  holding: ReadonlySet<string> = new Set()
+): number {
+  const running = state.deployments.filter((d) => isActive(d.status) || holding.has(d.id)).length
   return Math.max(0, concurrencyCap(state.settings.concurrencyCap) - running)
 }
 
 /** Which queued missions should start now: oldest first, one per mech, up to the free slots. */
-export function missionsToStart(state: Pick<AppState, 'deployments' | 'settings'>): Deployment[] {
-  let slots = freeSlots(state)
+export function missionsToStart(
+  state: Pick<AppState, 'deployments' | 'settings'>,
+  holding: ReadonlySet<string> = new Set()
+): Deployment[] {
+  let slots = freeSlots(state, holding)
   const busy = new Set(
-    state.deployments.filter((d) => isActive(d.status)).map((d) => d.companionId)
+    state.deployments
+      .filter((d) => isActive(d.status) || holding.has(d.id))
+      .map((d) => d.companionId)
   )
   const start: Deployment[] = []
   for (const mission of queuedInOrder(state.deployments)) {
