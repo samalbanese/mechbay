@@ -51,6 +51,7 @@ vi.mock('../../src/main/soul-memory', () => ({
 }))
 
 import { registerIpc } from '../../src/main/ipc'
+import { computeDiffSummary } from '../../src/main/git-diff'
 import { appendMemoryEntry } from '../../src/main/soul-memory'
 
 // Everything a test started, so afterEach can stop it even when the test
@@ -682,6 +683,34 @@ describe('what a recalled mech remembers', () => {
     expect(missions.ids()).toEqual([])
     expect(mission(deploymentId)?.completedAt).toBeDefined()
     expect(flushAll).toHaveBeenCalled()
+  })
+
+  it('saves closed mission memory before a diff that outlasts shutdown, without writing it twice', async () => {
+    let finishDiff!: () => void
+    const diff = new Promise<Awaited<ReturnType<typeof computeDiffSummary>>>((resolve) => {
+      finishDiff = () => resolve({ filesChanged: 1, insertions: 2, deletions: 0, files: [] })
+    })
+    vi.mocked(computeDiffSummary).mockImplementationOnce(() => diff)
+    const { runner } = controlled()
+    const { state, missions, deploy, mission } = setup(runner)
+    const { deploymentId } = await deploy(0)
+    await vi.waitFor(() => expect(missions.ids()).toEqual([deploymentId]))
+    try {
+      await shutdownMissions({ state, missions, logs: { flushAll: vi.fn() }, timeoutMs: 300 })
+      // No waiting: MechBay exits now, while the optional diff is still pending.
+      expect(lastMemoryOutcome()).toBe('Recalled when MechBay closed.')
+      expect(mission(deploymentId)?.diffStats).toBeUndefined()
+    } finally {
+      finishDiff()
+      await missions.settleAll(2000)
+    }
+    expect(appendMemoryEntry).toHaveBeenCalledTimes(1)
+    expect(lastMemoryOutcome()).toBe('Recalled when MechBay closed.')
+    expect(mission(deploymentId)?.diffStats).toEqual({
+      filesChanged: 1,
+      insertions: 2,
+      deletions: 0
+    })
   })
 
   it('waits for a mission still preparing its launch, and never starts its agent', async () => {

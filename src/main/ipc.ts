@@ -943,6 +943,9 @@ async function runDeployment(
   }
 
   const finalStatus: DeploymentStatus = exitCode === 0 ? 'completed' : 'failed'
+  // Save the mech's memory before an optional diff can outlast the quit budget.
+  const closing = opts.missions.closing
+  if (closing) recordMemory(companion, facility, taskPrompt, recalledAs(), secretValues)
   const diff = await computeDiffSummary(facility.path, baselineSha)
   const diffFields = diff
     ? {
@@ -986,13 +989,15 @@ async function runDeployment(
     ...(denials.length ? { permissionDenials: denials } : {})
   })
 
-  recordMemory(
-    companion,
-    facility,
-    taskPrompt,
-    isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
-    secretValues
-  )
+  if (!closing) {
+    recordMemory(
+      companion,
+      facility,
+      taskPrompt,
+      isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
+      secretValues
+    )
+  }
 }
 
 /**
