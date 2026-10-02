@@ -49,6 +49,26 @@ try {
   )
   assert.deepEqual(crewOverlaps, [], 'crew card status runs into its stat line')
 
+  // The widest status a crew card shows (a queued mission's short place in
+  // line) must fit its row: the card cuts off anything wider. Run with
+  // --size=1100x700 to probe the narrowest cards.
+  const clippedStatus = await page.evaluate(() =>
+    [...document.querySelectorAll('.crew-card')].flatMap((card) => {
+      const status = card.querySelector<HTMLElement>('.crew-status')
+      const foot = card.querySelector('.crew-foot')
+      if (!status || !foot) return []
+      const saved = status.innerHTML
+      const savedClass = status.className
+      status.className = 'crew-status engaged'
+      status.innerHTML = '<i></i>Queued · #9'
+      const fits = status.getBoundingClientRect().right <= foot.getBoundingClientRect().right + 0.5
+      status.innerHTML = saved
+      status.className = savedClass
+      return fits ? [] : [card.querySelector('.crew-name')?.textContent ?? '?']
+    })
+  )
+  assert.deepEqual(clippedStatus, [], 'a queued crew card status is cut off')
+
   // A deployed mech's card adds a DEPLOYED tag to its header row; where the
   // portrait would cover it, the tag must be hidden. Probe every card at its
   // own width, plus the first card forced to just above and just below the
