@@ -235,38 +235,49 @@ export class LogStore implements MissionLogSink {
       const file = this.fileFor(missionId)
       const tmp = `${file}.tmp`
       try {
-        const lines = [...list]
+        const expected = [...list]
           .sort((a, b) => a.timestamp - b.timestamp)
-          .map((c, i): LogChunk => ({
+          .map((c, i): LogChunk & { original: string } => ({
             id: `${missionId}:${i + 1}`,
             deploymentId: missionId,
             seq: i + 1,
             timestamp: c.timestamp,
             stream: c.stream,
-            text: capLine(redact(c.text)),
+            text: '',
+            original: c.text,
             ...(c.thoughtKind === 'intent' || c.thoughtKind === 'findings'
               ? { thoughtKind: c.thoughtKind }
               : {})
           }))
         const existing = this.fs.existsSync(file)
+        const saved = new Map<number, LogChunk>()
         if (existing) {
-          const { entries } = this.readSavedFile(file)
-          const saved = new Map(entries.map((entry) => [entry?.seq, entry]))
-          if (
-            lines.every((line) => {
-              const entry = saved.get(line.seq)
-              return (
-                entry?.id === line.id &&
-                entry.deploymentId === line.deploymentId &&
-                entry.timestamp === line.timestamp &&
-                entry.stream === line.stream &&
-                entry.text === line.text &&
-                entry.thoughtKind === line.thoughtKind
-              )
-            })
-          )
-            continue
+          for (const entry of this.readSavedFile(file).entries) {
+            if (typeof entry?.seq === 'number') saved.set(entry.seq, entry)
+          }
         }
+        // The same line as the save's, whatever its text: an import's text
+        // differs only by which keys were known when it was redacted.
+        const savedLine = (line: LogChunk): LogChunk | undefined => {
+          const entry = saved.get(line.seq)
+          return entry?.id === line.id &&
+            entry.deploymentId === line.deploymentId &&
+            entry.timestamp === line.timestamp &&
+            entry.stream === line.stream &&
+            entry.thoughtKind === line.thoughtKind &&
+            typeof entry.text === 'string'
+            ? entry
+            : undefined
+        }
+        // A file with every line is a finished import. Rewriting it could
+        // undo redaction by a key the player has since removed.
+        if (existing && expected.every((line) => savedLine(line))) continue
+        // A partial file is replaced, and a line it already held is hidden by
+        // both its saved redaction and today's keys.
+        const lines = expected.map(({ original, ...line }): LogChunk => {
+          const entry = savedLine(line)
+          return { ...line, text: capLine(redact(entry ? entry.text : original)) }
+        })
         this.ensureDir()
         // Write aside, then rename: a crash mid-import leaves only a .tmp
         // file. A partial final file from a prior direct write is replaced.

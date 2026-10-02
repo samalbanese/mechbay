@@ -568,6 +568,40 @@ describe('LogStore', () => {
     expect((await store.history(ID)).map((e) => e.text)).toEqual(['ANTHROPIC_API_KEY=[redacted]'])
     expect(readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).not.toContain(key)
   })
+
+  // The save can keep its old lines after a finished import (the confirming
+  // write failed). If the player removed a key before the retry, the retry
+  // redacts less, and must not put that key back on disk.
+  const KEY = 'sk-ant-removed-0123456789'
+  const hideKey = (text: string): string => text.split(KEY).join('[redacted]')
+  const keyChunks = [1, 2].map((i) => ({
+    id: `u${i}`,
+    deploymentId: ID,
+    timestamp: i,
+    stream: 'stdout' as const,
+    text: `line ${i} ANTHROPIC_API_KEY=${KEY}`
+  }))
+
+  it('keeps a finished import when a retry knows fewer keys', async () => {
+    new LogStore({ dir }).importLegacy(keyChunks, hideKey)
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(keyChunks)).toEqual({ lines: 0, failed: 0, failedMissionIds: [] })
+    expect(readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).not.toContain(KEY)
+  })
+
+  it('keeps lines already hidden when a retry rewrites a partial log', async () => {
+    const first = { ...keyChunks[0], id: `${ID}:1`, seq: 1, text: hideKey(keyChunks[0].text) }
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n')
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(keyChunks, hideKey).lines).toBe(2)
+    // A retry that no longer knows the key still keeps line 1 hidden.
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n')
+    expect(new LogStore({ dir }).importLegacy(keyChunks).lines).toBe(2)
+    expect((await new LogStore({ dir }).history(ID)).map((e) => e.text)).toEqual([
+      'line 1 ANTHROPIC_API_KEY=[redacted]',
+      `line 2 ANTHROPIC_API_KEY=${KEY}`
+    ])
+  })
 })
 
 /** A saved history at the 200-mission cap whose newest mission is `newest`. */
