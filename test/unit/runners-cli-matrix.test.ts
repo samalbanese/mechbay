@@ -131,7 +131,7 @@ describe.each(CASES)('$label runner', ({ Runner, expectedCommand, expectedArgs, 
     })
 
     await runner.spawn('/tmp', 'say hi')
-    expect(spawnCalls).toEqual([[expectedCommand, expectedArgs('say hi')]])
+    expect(spawnCalls).toEqual([['/fake/' + expectedCommand, expectedArgs('say hi')]])
   })
 
   it('does not hang when spawn emits error (ENOENT)', async () => {
@@ -162,12 +162,15 @@ describe('CliRunner spawn safety', () => {
     await runner.spawn('/tmp/project', 'say hi')
 
     expect(spawnProcess).toHaveBeenCalledWith(
-      'claude',
+      '/fake/claude',
       ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits'],
       {
         cwd: '/tmp/project',
         shell: false,
-        detached: process.platform !== 'win32'
+        detached: process.platform !== 'win32',
+        ...(process.platform === 'win32'
+          ? { env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }
+          : {})
       }
     )
   })

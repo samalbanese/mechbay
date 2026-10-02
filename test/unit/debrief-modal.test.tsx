@@ -6,7 +6,7 @@ import type { Companion, Deployment, Facility } from '../../src/shared/types'
 
 afterEach(cleanup)
 
-function renderDebrief(summary: string): void {
+function renderDebrief(summary: string, autonomy?: Deployment['autonomy']): void {
   const deployment = {
     id: 'dep-1',
     companionId: 'atlas',
@@ -16,7 +16,8 @@ function renderDebrief(summary: string): void {
     startedAt: 0,
     completedAt: 1000,
     exitCode: 0,
-    summary
+    summary,
+    autonomy
   } as Deployment
   render(
     <DebriefModal
@@ -45,6 +46,16 @@ describe('DebriefModal without a file diff', () => {
     expect(screen.getAllByText(/no git repository/i)).toHaveLength(1)
     expect(screen.getByText('File diff unavailable. The summary above says why.')).toBeTruthy()
   })
+})
+
+describe('DebriefModal with damaged Autonomy', () => {
+  it.each(['__proto__', 'constructor', 'toString', 'admin', 42, null])(
+    'renders Unknown for the damaged deployment value %s',
+    (value) => {
+      expect(() => renderDebrief('Completed.', value as never)).not.toThrow()
+      expect(screen.getByText('Unknown')).toBeTruthy()
+    }
+  )
 })
 
 describe('DebriefModal blocked actions', () => {

@@ -11,7 +11,7 @@ const DIR = path.join(__dirname, '../fixtures/process-tree')
  */
 export class FakeAgentRunner extends CliRunner {
   constructor(deps: Partial<CliRunnerDeps> = {}) {
-    super({ which: async () => 'fake', ...deps })
+    super(deps)
   }
 
   protected get command(): string {

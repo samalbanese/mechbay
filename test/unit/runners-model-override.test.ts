@@ -55,7 +55,7 @@ describe('ClaudeRunner model pass-through', () => {
     await runner.spawn('/tmp', 'say hi', { model: 'claude-opus-4-8' })
     expect(spawnCalls).toEqual([
       [
-        'claude',
+        '/fake/claude',
         [
           '-p',
           '--output-format',
@@ -86,7 +86,7 @@ describe('ClaudeRunner model pass-through', () => {
     await runner.spawn('/tmp', 'say hi')
     expect(spawnCalls).toEqual([
       [
-        'claude',
+        '/fake/claude',
         ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits']
       ]
     ])
@@ -111,7 +111,7 @@ describe('CodexRunner model pass-through', () => {
     await runner.spawn('/tmp', 'refactor this', { model: 'gpt-5.6-terra' })
     expect(spawnCalls).toEqual([
       [
-        'codex',
+        '/fake/codex',
         [
           'exec',
           '--sandbox',
@@ -141,7 +141,7 @@ describe('CodexRunner model pass-through', () => {
 
     await runner.spawn('/tmp', 'refactor this')
     expect(spawnCalls).toEqual([
-      ['codex', ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-']]
+      ['/fake/codex', ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-']]
     ])
     expect(child.stdin.write).toHaveBeenCalledWith('refactor this')
     expect(child.stdin.end).toHaveBeenCalled()
@@ -161,7 +161,7 @@ describe('GeminiRunner model pass-through', () => {
     })
 
     await runner.spawn('/tmp', 'summarize', { model: 'gemini-3-pro' })
-    expect(spawnCalls).toEqual([['gemini', ['-o', 'text', '-y', '-m', 'gemini-3-pro']]])
+    expect(spawnCalls).toEqual([['/fake/gemini', ['-o', 'text', '-y', '-m', 'gemini-3-pro']]])
     expect(child.stdin.write).toHaveBeenCalledWith('summarize')
     expect(child.stdin.end).toHaveBeenCalled()
   })
@@ -178,7 +178,7 @@ describe('GeminiRunner model pass-through', () => {
     })
 
     await runner.spawn('/tmp', 'summarize')
-    expect(spawnCalls).toEqual([['gemini', ['-o', 'text', '-y']]])
+    expect(spawnCalls).toEqual([['/fake/gemini', ['-o', 'text', '-y']]])
     expect(child.stdin.write).toHaveBeenCalledWith('summarize')
     expect(child.stdin.end).toHaveBeenCalled()
   })
@@ -200,7 +200,9 @@ describe('KimiRunner model pass-through', () => {
     })
 
     await runner.spawn('/tmp', 'explore', { model: 'kimi-k3' })
-    expect(spawnCalls).toEqual([['python', [SCRIPT, '-', '-v', '--narrate', '--model', 'kimi-k3']]])
+    expect(spawnCalls).toEqual([
+      ['/fake/python', [SCRIPT, '-', '-v', '--narrate', '--model', 'kimi-k3']]
+    ])
   })
 
   it('omits --model entirely when no override is set', async () => {
@@ -216,7 +218,7 @@ describe('KimiRunner model pass-through', () => {
     })
 
     await runner.spawn('/tmp', 'explore')
-    expect(spawnCalls).toEqual([['python', [SCRIPT, '-', '-v', '--narrate']]])
+    expect(spawnCalls).toEqual([['/fake/python', [SCRIPT, '-', '-v', '--narrate']]])
   })
 })
 
@@ -246,7 +248,7 @@ describe('CliRunner environment pass-through', () => {
     }
   })
 
-  it('does not pass an env option when no explicit env is supplied', async () => {
+  it('passes the Windows lookup protection without an explicit env and inherits env elsewhere', async () => {
     const child = makeFakeChild()
     const spawnProcess = vi.fn((..._args: unknown[]) => child)
     const runner = new ClaudeRunner({
@@ -257,7 +259,10 @@ describe('CliRunner environment pass-through', () => {
     expect(spawnProcess.mock.calls[0][2]).toEqual({
       cwd: '/tmp',
       shell: false,
-      detached: process.platform !== 'win32'
+      detached: process.platform !== 'win32',
+      ...(process.platform === 'win32'
+        ? { env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }
+        : {})
     })
   })
 })
