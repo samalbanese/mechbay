@@ -71,7 +71,7 @@ export function HudHeader({
 }: {
   state: AppState | null
   demo: boolean
-  /** The saved bay is read-only this session (StateHealth not ok). */
+  /** The saved bay is read-only or its last write failed. */
   notSaving?: boolean
   onBulkImportClick: () => void
   onSettingsClick: () => void
@@ -112,7 +112,7 @@ export function HudHeader({
             <span className="header-separator">/</span>
             <span
               className="not-saving"
-              title="The saved bay is read-only this session. Changes are not saved."
+              title="MechBay is not saving your bay right now. Changes may be lost when it closes."
             >
               NOT SAVING
             </span>

@@ -112,12 +112,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isTile(value: unknown): boolean {
+  return isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
+}
+
 function hasCoreShape(value: unknown): value is Record<string, unknown> {
   return (
     isRecord(value) &&
     Array.isArray(value.companions) &&
+    value.companions.every(
+      (companion) =>
+        isRecord(companion) && typeof companion.id === 'string' && isTile(companion.homeTile)
+    ) &&
     Array.isArray(value.facilities) &&
+    value.facilities.every((facility) => isRecord(facility) && isTile(facility.tile)) &&
     Array.isArray(value.deployments) &&
+    value.deployments.every(
+      (deployment) =>
+        isRecord(deployment) &&
+        typeof deployment.id === 'string' &&
+        typeof deployment.companionId === 'string' &&
+        typeof deployment.facilityId === 'string' &&
+        typeof deployment.status === 'string'
+    ) &&
     isRecord(value.settings)
   )
 }

@@ -157,6 +157,23 @@ describe('migrateState', () => {
     expect(outcome).toEqual({ kind: 'failed', from: 2, error: 'boom' })
   })
 
+  describe.each([2, 3])('damaged schema %s entries', (version) => {
+    it.each([
+      ['facility tile', { facilities: [{ ...loadV2().facilities[0], tile: null }] }],
+      ['null facility', { facilities: [null] }],
+      ['null deployment', { deployments: [null] }],
+      ['companion home tile', { companions: [{ ...loadV2().companions[0], homeTile: null }] }],
+      [
+        'non-finite tile',
+        { facilities: [{ ...loadV2().facilities[0], tile: { x: Infinity, y: 0 } }] }
+      ],
+      ['companion id', { companions: [{ ...loadV2().companions[0], id: null }] }],
+      ['deployment status', { deployments: [{ ...loadV2().deployments[0], status: null }] }]
+    ])('calls an invalid %s unreadable', (_label, damage) => {
+      expect(migrateState({ ...loadV2(), version, ...damage }).kind).toBe('unreadable')
+    })
+  })
+
   it('reports a missing migration step as failed', () => {
     expect(migrateState(loadV2(), {}).kind).toBe('failed')
   })

@@ -291,6 +291,114 @@ describe('LogStore', () => {
     ])
   })
 
+  it('rewrites a partial legacy log with every expected entry', async () => {
+    const chunks = [1, 2, 3].map((i) => ({
+      id: `u${i}`,
+      deploymentId: ID,
+      timestamp: i,
+      stream: 'stdout' as const,
+      text: `line ${i}`
+    }))
+    const first = { ...chunks[0], id: `${ID}:1`, seq: 1 }
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n{"id":"cut')
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(chunks)).toEqual({ lines: 3, failed: 0, failedMissionIds: [] })
+    expect((await store.history(ID)).map((e) => [e.seq, e.text])).toEqual([
+      [1, 'line 1'],
+      [2, 'line 2'],
+      [3, 'line 3']
+    ])
+  })
+
+  it('does not mistake the right number of unrelated lines for a complete import', async () => {
+    const chunks = [1, 2].map((i) => ({
+      id: `u${i}`,
+      deploymentId: ID,
+      timestamp: i,
+      stream: 'stdout' as const,
+      text: `line ${i}`
+    }))
+    writeFileSync(
+      path.join(dir, `${ID}.jsonl`),
+      chunks
+        .map((c) => JSON.stringify({ ...c, id: `${ID}:1`, seq: 1, text: 'unrelated' }))
+        .join('\n') + '\n'
+    )
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(chunks).lines).toBe(2)
+    expect((await store.history(ID)).map((e) => e.text)).toEqual(['line 1', 'line 2'])
+  })
+
+  it('keeps a complete imported log and any later lines intact', () => {
+    const store = new LogStore({ dir })
+    const chunks = [
+      { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'old' }
+    ]
+    store.importLegacy(chunks)
+    store.append(ID, { stream: 'system', text: 'later' })
+    store.close(ID)
+    const before = readFileSync(path.join(dir, `${ID}.jsonl`))
+    expect(store.importLegacy(chunks)).toEqual({ lines: 0, failed: 0, failedMissionIds: [] })
+    expect(readFileSync(path.join(dir, `${ID}.jsonl`)).equals(before)).toBe(true)
+  })
+
+  it('keeps a partial log pending when Windows refuses its replacement', () => {
+    const file = path.join(dir, `${ID}.jsonl`)
+    writeFileSync(file, '{"id":"cut')
+    const openSync = vi.fn(realFs.openSync)
+    const store = new LogStore({
+      dir,
+      fs: {
+        ...realFs,
+        openSync,
+        renameSync: () => {
+          throw Object.assign(new Error('locked'), { code: 'EPERM' })
+        }
+      }
+    })
+    const chunk = {
+      id: 'u1',
+      deploymentId: ID,
+      timestamp: 1,
+      stream: 'stdout' as const,
+      text: 'old'
+    }
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
+    expect(readFileSync(file, 'utf8')).toBe('{"id":"cut')
+    expect(openSync).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
+  })
+
+  it('reports an unreadable existing log as pending instead of trusting its name', () => {
+    writeFileSync(path.join(dir, `${ID}.jsonl`), 'locked')
+    const store = new LogStore({
+      dir,
+      fs: {
+        ...realFs,
+        readFileSync: () => {
+          throw new Error('EBUSY')
+        }
+      }
+    })
+    const chunk = {
+      id: 'u1',
+      deploymentId: ID,
+      timestamp: 1,
+      stream: 'stdout' as const,
+      text: 'old'
+    }
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
+  })
+
+  it('prunes abandoned import temporary files even for kept missions', () => {
+    writeFileSync(path.join(dir, `${ID}.jsonl`), 'saved')
+    writeFileSync(path.join(dir, `${ID}.jsonl.tmp`), 'partial')
+    writeFileSync(path.join(dir, 'OTHER.jsonl.tmp'), 'partial')
+    writeFileSync(path.join(dir, 'odd name.jsonl.tmp'), 'keep')
+    expect(new LogStore({ dir }).prune([ID])).toBe(2)
+    expect(readdirSync(dir).sort()).toEqual([`${ID}.jsonl`, 'odd name.jsonl.tmp'].sort())
+  })
+
   it('skips schema 2 log chunks whose mission id could leave the log folder', () => {
     const store = new LogStore({ dir })
     const bad = {
@@ -354,7 +462,7 @@ describe('LogStore', () => {
     }
     const store = new LogStore({ dir, fs: fs as never })
     const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
-    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1 })
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
     // No partial log a later import would skip as finished, and no stray temporary copy.
     expect(readdirSync(dir)).toEqual([])
   })
@@ -404,7 +512,7 @@ describe('LogStore', () => {
       { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'lost' },
       { id: 'u2', deploymentId: OTHER, timestamp: 1, stream: 'stdout' as const, text: 'kept' }
     ]
-    expect(store.importLegacy(chunks)).toEqual({ lines: 1, failed: 1 })
+    expect(store.importLegacy(chunks)).toEqual({ lines: 1, failed: 1, failedMissionIds: [ID] })
     expect(readdirSync(dir)).toEqual([`${OTHER}.jsonl`])
   })
 
@@ -414,7 +522,11 @@ describe('LogStore', () => {
     const broken = (): string => {
       throw new Error('secret list unavailable')
     }
-    expect(store.importLegacy([chunk], broken)).toEqual({ lines: 0, failed: 1 })
+    expect(store.importLegacy([chunk], broken)).toEqual({
+      lines: 0,
+      failed: 1,
+      failedMissionIds: [ID]
+    })
     expect(readdirSync(dir)).toEqual([])
   })
 
@@ -522,20 +634,21 @@ describe('log folders and startup', () => {
     }
   })
 
-  it('tells the saved bay when old logs could not be moved, and only then', () => {
+  it('confirms exactly the mission ids whose logs could not be moved', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'mechbay-logs-'))
     try {
       const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'x' }
-      const run = (fs: typeof realFs): number => {
-        const noteLegacyLogsNotMoved = vi.fn()
+      const run = (fs: typeof realFs): string[] => {
+        const confirmLegacyLogsMoved = vi.fn()
         prepareLogStore(new LogStore({ dir, fs: fs as never }), {
           getHealth: () => ({ ok: true }),
           getState: () => ({ deployments: [] }),
           startedFresh: () => false,
           takeLegacyLogChunks: () => [chunk],
-          noteLegacyLogsNotMoved
+          confirmLegacyLogsMoved
         } as never)
-        return noteLegacyLogsNotMoved.mock.calls.length
+        expect(confirmLegacyLogsMoved).toHaveBeenCalledOnce()
+        return confirmLegacyLogsMoved.mock.calls[0][0]
       }
       const full = {
         ...realFs,
@@ -543,8 +656,8 @@ describe('log folders and startup', () => {
           throw new Error('ENOSPC: no space left on device')
         }
       }
-      expect(run(full as never)).toBe(1)
-      expect(run(realFs)).toBe(0)
+      expect(run(full as never)).toEqual([ID])
+      expect(run(realFs)).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -562,7 +675,8 @@ describe('log folders and startup', () => {
           startedFresh: () => false,
           takeLegacyLogChunks: () => [
             { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'key sk-secret-99' }
-          ]
+          ],
+          confirmLegacyLogsMoved: vi.fn()
         } as never,
         { redact: (text) => text.replace('sk-secret-99', '[redacted]') }
       )
@@ -583,7 +697,8 @@ describe('log folders and startup', () => {
         startedFresh: () => false,
         takeLegacyLogChunks: () => [
           { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'kept line' }
-        ]
+        ],
+        confirmLegacyLogsMoved: vi.fn()
       } as never)
       expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
       expect((await store.history(ID)).map((e) => e.text)).toEqual(['kept line'])

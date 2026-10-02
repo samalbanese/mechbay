@@ -22,7 +22,7 @@ import { MissionAlerts } from './mission-alerts'
 import { runCliAvailabilityCheck } from './cli-check'
 import { IPC } from '../shared/ipc-channels'
 import type { Runner } from './runners/types'
-import type { AgentFamily } from '../shared/types'
+import type { AgentFamily, StateHealth } from '../shared/types'
 import { SecretsManager } from './secrets'
 import { isDemoMode, linkDemoFacility, seedDemoWorkspace } from './demo-mode'
 
@@ -117,8 +117,8 @@ app.whenReady().then(() => {
   // ─── MechBay subsystems ───────────────────────────────────────
   const demoMode = isDemoMode()
   const userData = app.getPath('userData')
-  // Upgrading an old save moves its logs out of the saved file; they are
-  // safe again only once prepareLogStore imports them. So: open the secrets
+  // Upgrading an old save hands its logs to prepareLogStore, keeping the
+  // inline source until the import is confirmed. Open the secrets
   // file first (it throws when damaged, and the save is then untouched),
   // and import right after the upgrade, before demo seeding, scaffolding or
   // anything else that touches the disk (boot-order.test.ts guards this).
@@ -129,6 +129,9 @@ app.whenReady().then(() => {
     createStore: (name) => new Store({ name })
   })
   const state = new StateManager(opened.store, userData, { startupNotice: opened.notice })
+  state.on('healthChanged', (health: StateHealth) => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.STATE_HEALTH_CHANGED, health)
+  })
 
   // The Kimi runner shells out to our bundled Fireworks wrapper
   // (scripts/kimi_fireworks.py). app.getAppPath() resolves to the repo
@@ -171,8 +174,8 @@ app.whenReady().then(() => {
     prepareLogStore(logs, state, { redact: (text) => redactSecrets(text, bootSecrets) })
   } catch (err) {
     console.error('[boot] preparing mission logs failed:', err)
-    // Old lines the import never reached left the saved file already.
-    if (state.takeLegacyLogChunks().length) state.noteLegacyLogsNotMoved()
+    // The handoff may already have been taken. Pending lines stay in the save.
+    state.noteLegacyLogsNotMoved()
   }
 
   if (demoMode) {
