@@ -10,8 +10,14 @@ import { colors, type, fontSize } from '../theme'
 import { RUNTIME_OPTIONS } from '../runtime-options'
 import { computeServiceRecord } from '../service-record'
 import { runtimeSupportNote } from '../../../shared/runtime-support'
+import {
+  DEFAULT_AUTONOMY,
+  autonomyRaisedBy,
+  type EffectiveAutonomy
+} from '../../../shared/autonomy'
 import { currentMission, missionStatusLabel } from '../operations'
 import { RecallButton } from './RecallButton'
+import { RuntimeRaiseConfirm } from './RuntimeRaiseConfirm'
 import { ipcErrorMessage } from '../../../shared/bridge-errors'
 
 interface CompanionPanelProps {
@@ -195,19 +201,31 @@ function DeploymentHistoryRow({ item }: { item: DeploymentHistoryItem }): React.
 }
 
 function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Element {
-  const [runtime, setRuntime] = useState<AgentFamily>(companion.runtime ?? companion.family)
+  const savedRuntime = companion.runtime ?? companion.family
+  const [runtime, setRuntime] = useState<AgentFamily>(savedRuntime)
   const [model, setModel] = useState<string>(companion.model ?? '')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A switch that would let missions do more than today waits for an
+  // explicit confirmation, as in Mech Settings.
+  const [confirmRaise, setConfirmRaise] = useState<EffectiveAutonomy | null>(null)
 
-  const handleApply = async (): Promise<void> => {
+  const handleApply = async (accepted?: EffectiveAutonomy): Promise<void> => {
+    const raised = autonomyRaisedBy(savedRuntime, runtime, companion.autonomy ?? DEFAULT_AUTONOMY)
+    if (raised !== undefined && accepted !== raised) {
+      setError(null)
+      setConfirmRaise(raised)
+      return
+    }
+    setConfirmRaise(null)
     setPending(true)
     setError(null)
     try {
       const result = await window.mechbay.configureCompanion({
         companionId: companion.id,
         runtime,
-        model: model.trim() || undefined
+        model: model.trim() || undefined,
+        ...(raised !== undefined ? { acceptAutonomy: raised } : {})
       })
       if (!result.ok) {
         setError(result.error)
@@ -227,7 +245,10 @@ function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Elem
         style={runtimeSelectStyle}
         value={runtime}
         disabled={pending}
-        onChange={(e) => setRuntime(e.target.value as AgentFamily)}
+        onChange={(e) => {
+          setRuntime(e.target.value as AgentFamily)
+          setConfirmRaise(null)
+        }}
       >
         {RUNTIME_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -252,6 +273,15 @@ function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Elem
       >
         {pending ? 'APPLYING…' : 'APPLY'}
       </button>
+      {confirmRaise && (
+        <RuntimeRaiseConfirm
+          raised={confirmRaise}
+          runtimeLabel={RUNTIME_OPTIONS.find((o) => o.value === runtime)?.label ?? runtime}
+          pending={pending}
+          onConfirm={() => void handleApply(confirmRaise)}
+          onCancel={() => setConfirmRaise(null)}
+        />
+      )}
       {error && <div style={runtimeErrorStyle}>{error}</div>}
       <div style={runtimeHintStyle}>
         Configure encrypted API keys and runtime defaults from MECH SETTINGS.

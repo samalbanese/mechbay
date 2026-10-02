@@ -49,6 +49,26 @@ try {
   )
   assert.deepEqual(crewOverlaps, [], 'crew card status runs into its stat line')
 
+  // The widest status a crew card shows (a queued mission's short place in
+  // line) must fit its row: the card cuts off anything wider. Run with
+  // --size=1100x700 to probe the narrowest cards.
+  const clippedStatus = await page.evaluate(() =>
+    [...document.querySelectorAll('.crew-card')].flatMap((card) => {
+      const status = card.querySelector<HTMLElement>('.crew-status')
+      const foot = card.querySelector('.crew-foot')
+      if (!status || !foot) return []
+      const saved = status.innerHTML
+      const savedClass = status.className
+      status.className = 'crew-status engaged'
+      status.innerHTML = '<i></i>Queued · #9'
+      const fits = status.getBoundingClientRect().right <= foot.getBoundingClientRect().right + 0.5
+      status.innerHTML = saved
+      status.className = savedClass
+      return fits ? [] : [card.querySelector('.crew-name')?.textContent ?? '?']
+    })
+  )
+  assert.deepEqual(clippedStatus, [], 'a queued crew card status is cut off')
+
   // A deployed mech's card adds a DEPLOYED tag to its header row; where the
   // portrait would cover it, the tag must be hidden. Probe every card at its
   // own width, plus the first card forced to just above and just below the
@@ -131,6 +151,95 @@ try {
     )
     await page.mouse.wheel(0, 240)
     await page.waitForTimeout(300)
+
+    // Toggling motion while a mech holds a data link must return. v1.4.0 to
+    // v1.4.3 rebuilt each link inside a live Map loop, which re-visited the
+    // re-added entry forever and froze the window.
+    const toggled = page.evaluate(() => {
+      type Scene = {
+        state: { companions: Array<{ id: string }>; facilities: Array<{ id: string }> }
+        startDataLink: (companionId: string, facilityId: string) => void
+        setReducedMotion: (next: boolean) => void
+        dataLinks: Map<string, unknown>
+      }
+      const scene = (window as unknown as { __mechbayScene: Scene }).__mechbayScene
+      const companionId = scene.state.companions[0].id
+      scene.startDataLink(companionId, scene.state.facilities[0].id)
+      scene.setReducedMotion(true)
+      scene.setReducedMotion(false)
+      return scene.dataLinks.has(companionId)
+    })
+    const frozen = new Promise<'frozen'>((done) => setTimeout(() => done('frozen'), 5000))
+    assert.equal(
+      await Promise.race([toggled, frozen]),
+      true,
+      'toggling motion with a data link up must return and keep the link'
+    )
+
+    // A downed mech carries one set of damage effects, however often it
+    // fails, and sending it out again stands it back up.
+    const downed = await page.evaluate(() => {
+      type Sprite = { isTinted: boolean; listenerCount: (event: string) => number }
+      type Scene = {
+        state: {
+          companions: Array<{ id: string }>
+          facilities: Array<{ id: string }>
+          deployments: unknown[]
+        }
+        mechSprites: Map<string, Sprite>
+        smokeEmitters: Map<string, unknown>
+        damageLights: Map<string, unknown>
+        children: { list: Array<{ type: string; blendMode: number; scaleX: number }> }
+        applyDeadInField: (companionId: string) => void
+        reactToDeploymentTransitions: (prev: unknown, next: unknown) => void
+      }
+      const scene = (window as unknown as { __mechbayScene: Scene }).__mechbayScene
+      const id = scene.state.companions[1].id
+      const sprite = scene.mechSprites.get(id)!
+      const glows = (): number =>
+        scene.children.list.filter(
+          (o) => o.type === 'Image' && o.blendMode === 1 && o.scaleX === 0.55
+        ).length
+      const baseline = { glows: glows(), listeners: sprite.listenerCount('pointerdown') }
+      scene.applyDeadInField(id)
+      scene.applyDeadInField(id)
+      const twice = {
+        glows: glows() - baseline.glows,
+        listeners: sprite.listenerCount('pointerdown') - baseline.listeners
+      }
+      // Redispatch: a brand-new mission for this mech, as the scene sees it.
+      const mission = {
+        id: 'smoke-redeploy',
+        companionId: id,
+        facilityId: scene.state.facilities[0].id,
+        taskPrompt: 'Smoke check',
+        status: 'walking-to',
+        startedAt: Date.now()
+      }
+      scene.reactToDeploymentTransitions(
+        { ...scene.state, deployments: [] },
+        { ...scene.state, deployments: [mission] }
+      )
+      return {
+        twice,
+        revived: {
+          glows: glows() - baseline.glows,
+          listeners: sprite.listenerCount('pointerdown') - baseline.listeners,
+          tinted: sprite.isTinted,
+          smoke: scene.smokeEmitters.has(id)
+        }
+      }
+    })
+    assert.deepEqual(
+      downed.twice,
+      { glows: 1, listeners: 1 },
+      'a mech that fails twice shows one set of damage effects'
+    )
+    assert.deepEqual(
+      downed.revived,
+      { glows: 0, listeners: 0, tinted: false, smoke: false },
+      'a downed mech sent out again stands up with no damage effects or recovery click left behind'
+    )
   }
 
   const sceneExposed = await page.evaluate(() => '__mechbayScene' in window)
