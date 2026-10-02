@@ -2,6 +2,8 @@ import { isActive } from '../shared/mission-queue'
 import { setDeployment } from './deployment-patch'
 import type { StateManager } from './state-manager'
 
+export const MISSION_SHUTDOWN_BUDGET_MS = 8000
+
 export interface MissionHandle {
   abort: () => Promise<void>
 }
@@ -123,7 +125,7 @@ export async function shutdownMissions(deps: {
   logs: { flushAll(): void }
   timeoutMs?: number
 }): Promise<void> {
-  const budget = deps.timeoutMs ?? 8000
+  const budget = deps.timeoutMs ?? MISSION_SHUTDOWN_BUDGET_MS
   const deadline = Date.now() + budget
   deps.missions.close()
   try {
