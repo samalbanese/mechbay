@@ -1,5 +1,62 @@
 # Changelog
 
+## v1.4.4 - 2026-10-02
+
+A safety release: your saved bay and its logs are harder to lose, agents
+start only from where you installed them, and closing or recalling a mission
+always finishes cleanly.
+
+### Security
+
+- **Agents only start from where you installed them.** On Windows, a
+  project folder could hold a program named like an agent CLI (or like
+  `node`) and MechBay would run that instead of the real one when a mission
+  started there. MechBay now finds each CLI on your PATH without ever
+  looking in the project folder, and starts it by its full path. CLIs
+  installed from the Microsoft Store keep working.
+- **Secrets that overlap are hidden completely.** When two saved keys
+  overlapped in a log line, part of one could show. The whole stretch is
+  now masked.
+
+### Fixed
+
+- **Old mission logs stay in your save until they are safely moved.**
+  Upgrading a v1.4.0 bay used to take the old logs out of the saved file
+  before they were written to their new files. Now each mission's lines
+  stay in the save until its new log is confirmed complete, and a launch
+  that was interrupted picks up where it left off. A log file left half
+  written is replaced, and leftover temporary files are cleaned up.
+- **A failed save is no longer silent.** If MechBay cannot write your bay
+  (a sync tool holding the file, a full disk), the header shows NOT SAVING
+  and a dialog explains what to try. MechBay keeps trying, and the badge
+  clears as soon as a save works.
+- **A damaged save can't stop MechBay from opening.** A save with broken
+  entries is set aside with a backup and a fresh bay starts, with a notice
+  saying so. Anything else unexpected while loading opens the bay without
+  saving, instead of crashing.
+- **Closing MechBay waits for missions that are still stopping.** A
+  mission recalled just before closing could be cut off before it saved
+  its outcome. Closing now waits for every stop in progress (within the
+  same 8 second limit), records each mech's memory before the slower diff
+  summary, and on Windows never leaves an agent running behind a stuck
+  stop.
+- **A recalled mech stands down before it goes out again.** Its slot is
+  not handed to the next mission in line until its agent has actually
+  stopped, and sending it out right away says it is still standing down.
+- **Switching runtimes from the mech's panel works.** A switch that gives
+  the mech more freedom (for example Claude to Gemini) failed there with
+  "Confirm the switch" and nothing to click. The panel now asks first, as
+  Mech Settings does.
+- **The bay no longer freezes when you toggle reduced motion** while a
+  mech holds a data link to a building.
+- **A downed mech shows one set of damage effects**, however often it
+  fails, and stands back up cleanly when you send it out again.
+- **Crew cards show a queued mission's place in line in full**
+  ("Queued · #2") instead of cutting it off, and diff line numbers are
+  easier to read on added and removed lines.
+- A mech whose saved autonomy level is unrecognized shows "Unknown"
+  instead of guessing.
+
 ## v1.4.3 - 2026-10-02
 
 Polish on top of v1.4.2: the bay fills its panel, crew cards stay tidy,
