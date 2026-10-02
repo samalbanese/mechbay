@@ -16,7 +16,7 @@ import { SimRunner } from './runners/sim'
 import { collectSecretValues, registerIpc } from './ipc'
 import { redactSecrets } from './redact'
 import { LogStore, logDirFor, prepareLogStore } from './log-store'
-import { MissionRegistry, shutdownMissions } from './mission-registry'
+import { MISSION_SHUTDOWN_BUDGET_MS, MissionRegistry, shutdownMissions } from './mission-registry'
 import { hasSameOrigin, isOpenableExternalUrl } from './external-links'
 import { MissionAlerts } from './mission-alerts'
 import { runCliAvailabilityCheck } from './cli-check'
@@ -230,7 +230,9 @@ app.whenReady().then(() => {
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.hide()
     }
-    void shutdownMissions({ state, missions, logs, timeoutMs: 8000 }).finally(() => app.exit(0))
+    void shutdownMissions({ state, missions, logs, timeoutMs: MISSION_SHUTDOWN_BUDGET_MS }).finally(
+      () => app.exit(0)
+    )
   })
 
   registerIpc({ win, state, runners, fsReader, secrets, demoMode, logs, missions })

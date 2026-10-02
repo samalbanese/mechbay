@@ -17,6 +17,8 @@ describe('StateRecoveryModal', () => {
     expect(screen.getByText(/could not save your bay \(EPERM\)/)).toBeTruthy()
     expect(screen.getByText(/It will keep trying/)).toBeTruthy()
     expect(screen.getByText(/check the disk has free space/)).toBeTruthy()
+    // The loading notice it arrived with is not lost behind the save problem.
+    expect(screen.getByText(/Old file kept\./)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy()
     expect(document.body.textContent).not.toContain('\u2014')
   })
