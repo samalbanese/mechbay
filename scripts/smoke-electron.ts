@@ -57,12 +57,13 @@ try {
       const status = card.querySelector<HTMLElement>('.crew-status')
       const foot = card.querySelector('.crew-foot')
       if (!status || !foot) return []
-      const saved = status.innerHTML
+      // Put React's own nodes back afterwards, not copies of them.
+      const saved = [...status.childNodes]
       const savedClass = status.className
       status.className = 'crew-status engaged'
-      status.innerHTML = '<i></i>Queued · #9'
+      status.replaceChildren(document.createElement('i'), 'Queued · #9')
       const fits = status.getBoundingClientRect().right <= foot.getBoundingClientRect().right + 0.5
-      status.innerHTML = saved
+      status.replaceChildren(...saved)
       status.className = savedClass
       return fits ? [] : [card.querySelector('.crew-name')?.textContent ?? '?']
     })
