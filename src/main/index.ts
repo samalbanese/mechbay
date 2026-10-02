@@ -117,8 +117,8 @@ app.whenReady().then(() => {
   // ─── MechBay subsystems ───────────────────────────────────────
   const demoMode = isDemoMode()
   const userData = app.getPath('userData')
-  // Upgrading an old save moves its logs out of the saved file; they are
-  // safe again only once prepareLogStore imports them. So: open the secrets
+  // Upgrading an old save hands its logs to prepareLogStore, keeping the
+  // inline source until the import is confirmed. Open the secrets
   // file first (it throws when damaged, and the save is then untouched),
   // and import right after the upgrade, before demo seeding, scaffolding or
   // anything else that touches the disk (boot-order.test.ts guards this).
@@ -174,8 +174,8 @@ app.whenReady().then(() => {
     prepareLogStore(logs, state, { redact: (text) => redactSecrets(text, bootSecrets) })
   } catch (err) {
     console.error('[boot] preparing mission logs failed:', err)
-    // Old lines the import never reached left the saved file already.
-    if (state.takeLegacyLogChunks().length) state.noteLegacyLogsNotMoved()
+    // The handoff may already have been taken. Pending lines stay in the save.
+    state.noteLegacyLogsNotMoved()
   }
 
   if (demoMode) {
