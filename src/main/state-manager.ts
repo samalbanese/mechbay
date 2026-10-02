@@ -239,74 +239,84 @@ export class StateManager extends EventEmitter {
       return
     }
 
-    const outcome = migrateState(raw, options.migrations)
-    switch (outcome.kind) {
-      case 'current': {
-        // Schema 3 saves written by Track B development builds before logs
-        // moved out still carry logChunks: hand them to the log store and
-        // drop them from saved state, as the v2 upgrade does.
-        // Back the file up first, as the v2 upgrade does: the lines leave
-        // saved state before the log store has written them. Without a
-        // backup the save is left as it is (stale lines kept, nothing lost).
-        const { logChunks, ...current } = outcome.state as AppState & { logChunks?: unknown }
-        const backup = Array.isArray(logChunks) ? this.backup('v3-logs', copyFile) : undefined
-        if (backup?.ok) {
-          this.legacyLogChunks = logChunks as LogChunkV2[]
-          this.legacyBackupPath = backup.path
-          this.cache = this.repairAndPersist(current, true)
-        } else {
-          this.cache = this.repairAndPersist(outcome.state, false)
+    try {
+      const outcome = migrateState(raw, options.migrations)
+      switch (outcome.kind) {
+        case 'current': {
+          // Schema 3 saves written by Track B development builds before logs
+          // moved out still carry logChunks: hand them to the log store and
+          // drop them from saved state, as the v2 upgrade does.
+          // Back the file up first, as the v2 upgrade does: the lines leave
+          // saved state before the log store has written them. Without a
+          // backup the save is left as it is (stale lines kept, nothing lost).
+          const { logChunks, ...current } = outcome.state as AppState & { logChunks?: unknown }
+          const backup = Array.isArray(logChunks) ? this.backup('v3-logs', copyFile) : undefined
+          if (backup?.ok) {
+            this.legacyLogChunks = logChunks as LogChunkV2[]
+            this.legacyBackupPath = backup.path
+            this.cache = this.repairAndPersist(current, true)
+          } else {
+            this.cache = this.repairAndPersist(outcome.state, false)
+          }
+          break
         }
-        break
-      }
-      case 'migrated': {
-        const backup = this.backup(`v${outcome.from}`, copyFile)
-        if (!backup.ok) {
+        case 'migrated': {
+          const backup = this.backup(`v${outcome.from}`, copyFile)
+          if (!backup.ok) {
+            this.refuse(
+              'migration-failed',
+              `MechBay could not back up your saved bay before upgrading it (${backup.error}), so it left the file untouched. Anything you do in this session will not be saved. Check that the disk has free space and that MechBay can write to the folder of the file shown below, then restart MechBay.`
+            )
+            return
+          }
+          console.info(
+            `[state-manager] Upgraded saved bay from schema ${outcome.from} to ${CURRENT_SCHEMA_VERSION}${backup.path ? `; backup at ${backup.path}` : ''}`
+          )
+          if (isAppStateV2(raw)) this.legacyLogChunks = raw.logChunks
+          this.legacyBackupPath = backup.path
+          this.cache = this.repairAndPersist(outcome.state, true)
+          break
+        }
+        case 'newer':
+          this.refuse(
+            'newer-version',
+            `This saved bay was written by a newer version of MechBay (schema ${outcome.found}; this version reads up to ${CURRENT_SCHEMA_VERSION}). MechBay left the file untouched. Anything you do in this session will not be saved. Update MechBay to keep using this bay.`
+          )
+          return
+        case 'failed':
           this.refuse(
             'migration-failed',
-            `MechBay could not back up your saved bay before upgrading it (${backup.error}), so it left the file untouched. Anything you do in this session will not be saved. Check that the disk has free space and that MechBay can write to the folder of the file shown below, then restart MechBay.`
+            `MechBay could not upgrade your saved bay from schema ${outcome.from} (${outcome.error}). The file is untouched. Anything you do in this session will not be saved. Please report this at github.com/samalbanese/mechbay/issues.`
           )
           return
-        }
-        console.info(
-          `[state-manager] Upgraded saved bay from schema ${outcome.from} to ${CURRENT_SCHEMA_VERSION}${backup.path ? `; backup at ${backup.path}` : ''}`
-        )
-        if (isAppStateV2(raw)) this.legacyLogChunks = raw.logChunks
-        this.legacyBackupPath = backup.path
-        this.cache = this.repairAndPersist(outcome.state, true)
-        break
-      }
-      case 'newer':
-        this.refuse(
-          'newer-version',
-          `This saved bay was written by a newer version of MechBay (schema ${outcome.found}; this version reads up to ${CURRENT_SCHEMA_VERSION}). MechBay left the file untouched. Anything you do in this session will not be saved. Update MechBay to keep using this bay.`
-        )
-        return
-      case 'failed':
-        this.refuse(
-          'migration-failed',
-          `MechBay could not upgrade your saved bay from schema ${outcome.from} (${outcome.error}). The file is untouched. Anything you do in this session will not be saved. Please report this at github.com/samalbanese/mechbay/issues.`
-        )
-        return
-      case 'unreadable': {
-        const backup = this.backup('unreadable', copyFile)
-        if (!backup.ok) {
-          this.refuse(
-            'read-failed',
-            `Your saved bay could not be read (${outcome.reason}) and MechBay could not keep a copy of it (${backup.error}), so it left the file untouched. Anything you do in this session will not be saved.`
+        case 'unreadable': {
+          const backup = this.backup('unreadable', copyFile)
+          if (!backup.ok) {
+            this.refuse(
+              'read-failed',
+              `Your saved bay could not be read (${outcome.reason}) and MechBay could not keep a copy of it (${backup.error}), so it left the file untouched. Anything you do in this session will not be saved.`
+            )
+            return
+          }
+          console.warn(`[state-manager] Saved bay unreadable (${outcome.reason}); starting fresh`)
+          this.freshBay = true
+          this.persist(this.cache)
+          notices.push(
+            backup.path
+              ? `Your saved bay could not be read (${outcome.reason}), so MechBay started a fresh one. The old file was kept at ${backup.path}.`
+              : `Your saved bay could not be read (${outcome.reason}), so MechBay started a fresh one.`
           )
-          return
+          break
         }
-        console.warn(`[state-manager] Saved bay unreadable (${outcome.reason}); starting fresh`)
-        this.freshBay = true
-        this.persist(this.cache)
-        notices.push(
-          backup.path
-            ? `Your saved bay could not be read (${outcome.reason}), so MechBay started a fresh one. The old file was kept at ${backup.path}.`
-            : `Your saved bay could not be read (${outcome.reason}), so MechBay started a fresh one.`
-        )
-        break
       }
+    } catch (err) {
+      this.cache = defaultState(userDataDir)
+      this.legacyLogChunks = []
+      this.refuse(
+        'migration-failed',
+        `MechBay could not upgrade your saved bay (${errorText(err)}). The file is untouched. Anything you do in this session will not be saved. Please report this at github.com/samalbanese/mechbay/issues.`
+      )
+      return
     }
     this.health = this.loadedHealth(notices)
   }

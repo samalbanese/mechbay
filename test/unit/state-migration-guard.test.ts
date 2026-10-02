@@ -3,7 +3,11 @@ import { tmpdir } from 'os'
 import path from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StateManager } from '../../src/main/state-manager'
-import { CURRENT_SCHEMA_VERSION, type AppStateV2 } from '../../src/main/state-migrations'
+import {
+  CURRENT_SCHEMA_VERSION,
+  migrateV2ToV3,
+  type AppStateV2
+} from '../../src/main/state-migrations'
 import { computeServiceRecord } from '../../src/renderer/src/service-record'
 import type { Deployment } from '../../src/shared/types'
 import { JsonFileStore } from '../helpers/json-file-store'
@@ -166,6 +170,61 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
     rmSync(file)
     const manager = new StateManager(new JsonFileStore(file), dir)
     expect(manager.startedFresh()).toBe(true)
+  })
+
+  describe.each([2, 3])('damaged schema %s startup', (version) => {
+    it.each([
+      ['facility tile', { facilities: [{ tile: null }] }],
+      ['null facility', { facilities: [null] }],
+      ['null deployment', { deployments: [null] }],
+      ['companion home tile', { companions: [{ id: 'c1', homeTile: null }] }]
+    ])('opens a fresh bay and keeps one backup for an invalid %s', (_label, damage) => {
+      writeFileSync(file, JSON.stringify({ state: { ...fixtureState(), version, ...damage } }))
+      const damaged = readFileSync(file)
+      const manager = new StateManager(new JsonFileStore(file), dir)
+      expect(manager.getHealth()).toMatchObject({
+        ok: true,
+        freshBay: true,
+        notice: expect.any(String)
+      })
+      expect(manager.getState().companions).toHaveLength(5)
+      expect(manager.sweepZombieDeployments()).toEqual([])
+      const found = backups('unreadable')
+      expect(found).toHaveLength(1)
+      expect(readFileSync(path.join(dir, found[0])).equals(damaged)).toBe(true)
+      expect(readdirSync(dir).filter((name) => name.includes('-backup-'))).toHaveLength(1)
+    })
+  })
+
+  it('opens read-only when an unexpected repair error escapes migration validation', () => {
+    const manager = new StateManager(new JsonFileStore(file), dir, {
+      migrations: {
+        2: (input) => {
+          const migrated = migrateV2ToV3(input)
+          const tile = migrated.facilities[0].tile
+          let reads = 0
+          migrated.facilities[0].tile = {
+            get x() {
+              if (reads++ > 0) throw new Error('unexpected repair failure')
+              return tile.x
+            },
+            y: tile.y
+          }
+          return migrated
+        }
+      }
+    })
+    expect(manager.getHealth()).toMatchObject({ ok: false, reason: 'migration-failed' })
+    manager.updateState((s) => ({ ...s }))
+    expect(readFileSync(file).equals(original)).toBe(true)
+  })
+
+  it('opens read-only when cloning a migration input unexpectedly throws', () => {
+    const store = new JsonFileStore(file)
+    store.get = () => ({ ...fixtureState(), unexpected: () => {} })
+    const manager = new StateManager(store, dir)
+    expect(manager.getHealth()).toMatchObject({ ok: false, reason: 'migration-failed' })
+    expect(readFileSync(file).equals(original)).toBe(true)
   })
 
   it('never writes when the saved file cannot be read', () => {
