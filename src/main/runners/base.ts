@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn, ChildProcess } from 'child_process'
 import { constants } from 'fs'
-import { access, stat } from 'fs/promises'
+import { access, lstat, stat } from 'fs/promises'
 import path from 'path'
 import { StringDecoder } from 'string_decoder'
 import crossSpawn from 'cross-spawn'
@@ -57,16 +57,25 @@ export async function resolveOnPath(
         ? exts.map((ext) => base + ext)
         : [base]
     for (const file of candidates) {
-      try {
-        if (!(await stat(file)).isFile()) continue
-        if (!win) await access(file, constants.X_OK)
-        return file
-      } catch {
-        // Missing, inaccessible, or non-executable candidates are not launchable.
-        continue
-      }
+      if (await isRunnable(file)) return file
     }
     return null
+  }
+  const isRunnable = async (file: string): Promise<boolean> => {
+    try {
+      if (!(await stat(file)).isFile()) return false
+      if (!win) await access(file, constants.X_OK)
+      return true
+    } catch (err) {
+      // A Microsoft Store install (python, winget) puts an "app execution
+      // alias" on PATH: Windows refuses to stat it, but it launches normally,
+      // and lstat reports it as a link.
+      if (!win || (err as NodeJS.ErrnoException).code !== 'EACCES') return false
+      return lstat(file).then(
+        (link) => link.isSymbolicLink(),
+        () => false
+      )
+    }
   }
 
   if (isAbsolute(cmd)) return firstRunnable(cmd)

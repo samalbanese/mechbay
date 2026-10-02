@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'events'
 import { Readable } from 'stream'
+import { lstatSync } from 'fs'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import { CliRunner, resolveOnPath } from '../../src/main/runners/base'
@@ -26,7 +27,21 @@ async function executable(file: string, contents = ''): Promise<string> {
   return file
 }
 
+// Microsoft Store installs (python, winget) put 0-byte "app execution alias"
+// stubs on PATH. Windows refuses to stat them, but they launch normally.
+const storeAliases = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps')
+const storePython = path.join(storeAliases, 'python.exe')
+
 describe('resolveOnPath', () => {
+  it.skipIf(process.platform !== 'win32' || !lstatSync(storePython, { throwIfNoEntry: false }))(
+    'finds a Microsoft Store app execution alias',
+    async () => {
+      // Windows paths are case-insensitive; the extension comes from PATHEXT.
+      const found = await resolveOnPath('python', { PATH: storeAliases, PATHEXT: '.EXE' })
+      expect(found?.toLowerCase()).toBe(storePython.toLowerCase())
+    }
+  )
+
   it('skips empty and relative PATH entries and accepts quoted absolute directories', async () => {
     const { bin } = await fixture()
     const file = await executable(path.join(bin, `agent${extension}`))
