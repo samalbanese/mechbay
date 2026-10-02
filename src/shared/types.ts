@@ -172,6 +172,8 @@ export type StateHealth =
       notice?: string
       /** The saved bay was replaced by a fresh one (the notice says why). */
       freshBay?: boolean
+      /** The last save failed; changes remain in memory and writes keep retrying. */
+      writeError?: string
     }
   | {
       ok: false

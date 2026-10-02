@@ -28,10 +28,16 @@ export function StateRecoveryModal({
 
   const title = !health.ok
     ? TITLES[health.reason]
-    : health.freshBay
-      ? 'Started a fresh bay'
-      : 'Upgraded your saved bay'
-  const body = health.ok ? health.notice : health.message
+    : health.writeError !== undefined
+      ? "MechBay can't save right now"
+      : health.freshBay
+        ? 'Started a fresh bay'
+        : 'Upgraded your saved bay'
+  const body = !health.ok
+    ? health.message
+    : health.writeError !== undefined
+      ? `MechBay could not save your bay (${health.writeError}). It will keep trying. Until a save works, changes made now may be lost when MechBay closes. Close any program that may be using the file, such as a backup or sync tool, and check the disk has free space.`
+      : health.notice
   return (
     <div style={backdropStyle}>
       <section

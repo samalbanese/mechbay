@@ -22,7 +22,7 @@ import { MissionAlerts } from './mission-alerts'
 import { runCliAvailabilityCheck } from './cli-check'
 import { IPC } from '../shared/ipc-channels'
 import type { Runner } from './runners/types'
-import type { AgentFamily } from '../shared/types'
+import type { AgentFamily, StateHealth } from '../shared/types'
 import { SecretsManager } from './secrets'
 import { isDemoMode, linkDemoFacility, seedDemoWorkspace } from './demo-mode'
 
@@ -129,6 +129,9 @@ app.whenReady().then(() => {
     createStore: (name) => new Store({ name })
   })
   const state = new StateManager(opened.store, userData, { startupNotice: opened.notice })
+  state.on('healthChanged', (health: StateHealth) => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.STATE_HEALTH_CHANGED, health)
+  })
 
   // The Kimi runner shells out to our bundled Fireworks wrapper
   // (scripts/kimi_fireworks.py). app.getAppPath() resolves to the repo

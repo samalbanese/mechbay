@@ -185,6 +185,9 @@ export function repairFacilityTileCollisions(state: AppState): {
  * the underlying store. The state parameter is the updated (but not persisted)
  * state; err is the underlying error from the store implementation.
  *
+ * ### `healthChanged` -> `(health: StateHealth) => void`
+ * Emitted when a save fails or saving recovers, so the window can explain it.
+ *
  * @example
  * ```ts
  * stateManager.on('stateChanged', handleStateUpdate)
@@ -322,10 +325,11 @@ export class StateManager extends EventEmitter {
   }
 
   private loadedHealth(notices: string[]): StateHealth {
-    if (!notices.length) return { ok: true }
+    const health = this.health.ok ? this.health : { ok: true as const }
+    if (!notices.length) return health
     return this.freshBay
-      ? { ok: true, notice: notices.join(' '), freshBay: true }
-      : { ok: true, notice: notices.join(' ') }
+      ? { ...health, notice: notices.join(' '), freshBay: true }
+      : { ...health, notice: notices.join(' ') }
   }
 
   /**
@@ -398,12 +402,22 @@ export class StateManager extends EventEmitter {
     return repaired.state
   }
 
-  private persist(state: AppState): void {
-    if (this.readOnly) return
+  private persist(state: AppState): boolean {
+    if (this.readOnly || !this.health.ok) return false
     try {
       this.store.set('state', state)
+      if (this.health.writeError !== undefined) {
+        const { writeError: _writeError, ...health } = this.health
+        this.health = health
+        this.emit('healthChanged', this.health)
+      }
+      return true
     } catch (err) {
       console.error('[state-manager] Store write failed:', err)
+      this.health = { ...this.health, writeError: errorText(err) }
+      this.emit('healthChanged', this.health)
+      this.emit('statePersistFailed', state, err)
+      return false
     }
   }
 
@@ -416,13 +430,7 @@ export class StateManager extends EventEmitter {
     this.emit('stateChanged', this.cache)
     // Read-only: the saved file belongs to a newer MechBay or could not be
     // upgraded or read. Never overwrite it.
-    if (this.readOnly) return this.cache
-    try {
-      this.store.set('state', this.cache)
-    } catch (err) {
-      console.error('[state-manager] Store write failed:', err)
-      this.emit('statePersistFailed', this.cache, err)
-    }
+    this.persist(this.cache)
     return this.cache
   }
 

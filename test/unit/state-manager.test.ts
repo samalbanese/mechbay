@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'fs'
+import path from 'path'
 import { StateManager, type StoreLike } from '../../src/main/state-manager'
 
 function makeInMemoryStore(): StoreLike {
@@ -13,6 +15,60 @@ function makeInMemoryStore(): StoreLike {
 }
 
 describe('StateManager', () => {
+  it.each(['fresh', 'migrated', 'repaired'])(
+    'reports a failed %s startup save and keeps retrying',
+    (kind) => {
+      const store = makeInMemoryStore()
+      if (kind === 'migrated') {
+        const fixture = JSON.parse(
+          readFileSync(path.join(__dirname, '../fixtures/state/v2-mechbay-1.4.0.json'), 'utf8')
+        ) as { state: unknown }
+        store.set('state', fixture.state)
+      } else if (kind === 'repaired') {
+        const seeded = new StateManager(store).getState()
+        store.set('state', {
+          ...seeded,
+          facilities: seeded.facilities.map((f) => ({ ...f, tile: { x: 0, y: 0 } }))
+        })
+      }
+      const set = store.set
+      store.set = () => {
+        throw Object.assign(new Error('file is locked'), { code: 'EPERM' })
+      }
+      const manager = new StateManager(store, '/tmp/save-failed')
+      expect(manager.getHealth()).toEqual({ ok: true, writeError: 'EPERM' })
+      store.set = set
+      manager.updateState((s) => ({ ...s, settings: { ...s.settings, concurrencyCap: 5 } }))
+      expect(manager.getHealth()).toEqual({ ok: true })
+      expect(new StateManager(store).getState().settings.concurrencyCap).toBe(5)
+    }
+  )
+
+  it('emits save health failures and recovery while preserving the startup notice', () => {
+    const store = makeInMemoryStore()
+    const manager = new StateManager(store, '/tmp/save-retry', { startupNotice: 'Old file kept.' })
+    const healthChanged = vi.fn()
+    manager.on('healthChanged', healthChanged)
+    const set = store.set
+    store.set = () => {
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    }
+    manager.updateState((s) => ({ ...s }))
+    expect(healthChanged).toHaveBeenLastCalledWith({
+      ok: true,
+      notice: 'Old file kept.',
+      freshBay: true,
+      writeError: 'ENOSPC'
+    })
+    store.set = set
+    manager.updateState((s) => ({ ...s }))
+    expect(healthChanged).toHaveBeenLastCalledWith({
+      ok: true,
+      notice: 'Old file kept.',
+      freshBay: true
+    })
+    expect(healthChanged).toHaveBeenCalledTimes(2)
+  })
   it('seeds default state on first run with 5 companions', () => {
     const store = makeInMemoryStore()
     const sm = new StateManager(store, '/tmp/mechbay-test')

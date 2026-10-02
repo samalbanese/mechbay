@@ -69,9 +69,24 @@ function App(): React.JSX.Element {
   const gameRef = useRef<Phaser.Game | null>(null)
   const previousStateRef = useRef<AppState | null>(null)
   const latestStateRef = useRef<AppState | null>(null)
+  const writeErrorSeenRef = useRef(false)
 
   // Subscribe to IPC state (logs arrive through useMissionLogs)
   useEffect(() => {
+    let healthChanged = false
+    const receiveHealth = (health: StateHealth): void => {
+      setStateHealth(health)
+      if (health.ok && health.writeError !== undefined && !writeErrorSeenRef.current) {
+        writeErrorSeenRef.current = true
+        setStateNoticeDismissed(false)
+      } else if (health.ok && health.writeError === undefined && writeErrorSeenRef.current) {
+        setStateNoticeDismissed(true)
+      }
+    }
+    const offHealth = window.mechbay.onStateHealthChange((health) => {
+      healthChanged = true
+      receiveHealth(health)
+    })
     window.mechbay
       .getState()
       .then((initialState) => {
@@ -83,7 +98,9 @@ function App(): React.JSX.Element {
       .catch((e) => setError(ipcErrorMessage(e)))
     void window.mechbay
       .getStateHealth()
-      .then(setStateHealth)
+      .then((health) => {
+        if (!healthChanged) receiveHealth(health)
+      })
       .catch((e) => console.error('[app] getStateHealth failed:', e))
     void window.mechbay
       .getAppMode()
@@ -121,6 +138,7 @@ function App(): React.JSX.Element {
     const offRecovery = window.mechbay.onRecoveryZombies((zombies) => setRecoveryZombies(zombies))
     return () => {
       offState()
+      offHealth()
       offRecovery()
     }
   }, [])
@@ -352,7 +370,7 @@ function App(): React.JSX.Element {
   const showStateNotice =
     !stateNoticeDismissed &&
     stateHealth !== null &&
-    (!stateHealth.ok || Boolean(stateHealth.notice))
+    (!stateHealth.ok || Boolean(stateHealth.notice) || stateHealth.writeError !== undefined)
   const otherModalOpen = Boolean(
     pendingDeploy ||
     bulkImportOpen ||
@@ -374,7 +392,9 @@ function App(): React.JSX.Element {
       <HudHeader
         state={state}
         demo={demo}
-        notSaving={stateHealth?.ok === false}
+        notSaving={
+          stateHealth !== null && (!stateHealth.ok || stateHealth.writeError !== undefined)
+        }
         onBulkImportClick={() => setBulkImportOpen(true)}
         onSettingsClick={() => setSettingsOpen(true)}
       />

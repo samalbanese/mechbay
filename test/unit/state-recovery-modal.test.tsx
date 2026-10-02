@@ -6,6 +6,20 @@ import { StateRecoveryModal } from '../../src/renderer/src/components/StateRecov
 afterEach(cleanup)
 
 describe('StateRecoveryModal', () => {
+  it('explains a save failure with retry and recovery steps', () => {
+    render(
+      <StateRecoveryModal
+        health={{ ok: true, writeError: 'EPERM', notice: 'Old file kept.', freshBay: true }}
+        onDismiss={() => {}}
+      />
+    )
+    expect(screen.getByRole('alertdialog', { name: "MechBay can't save right now" })).toBeTruthy()
+    expect(screen.getByText(/could not save your bay \(EPERM\)/)).toBeTruthy()
+    expect(screen.getByText(/It will keep trying/)).toBeTruthy()
+    expect(screen.getByText(/check the disk has free space/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'OK' })).toBeTruthy()
+    expect(document.body.textContent).not.toContain('\u2014')
+  })
   it('explains a refused newer save and continues without saving', () => {
     const onDismiss = vi.fn()
     render(

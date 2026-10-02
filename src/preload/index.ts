@@ -30,6 +30,11 @@ const mechbayApi = {
   getAppMode: (): Promise<AppMode> => ipcRenderer.invoke(IPC.APP_MODE_GET),
   getState: (): Promise<AppState> => ipcRenderer.invoke(IPC.STATE_GET),
   getStateHealth: (): Promise<StateHealth> => ipcRenderer.invoke(IPC.STATE_HEALTH_GET),
+  onStateHealthChange: (cb: (health: StateHealth) => void): (() => void) => {
+    const handler = (_e: Electron.IpcRendererEvent, health: StateHealth): void => cb(health)
+    ipcRenderer.on(IPC.STATE_HEALTH_CHANGED, handler)
+    return () => ipcRenderer.removeListener(IPC.STATE_HEALTH_CHANGED, handler)
+  },
   onStateChange: (cb: (s: AppState) => void): (() => void) => {
     const handler = (_e: Electron.IpcRendererEvent, s: AppState): void => cb(s)
     ipcRenderer.on(IPC.STATE_SUBSCRIBE, handler)
