@@ -813,9 +813,13 @@ async function runDeployment(
   // A recalled mission is 'cancelled' (P0-11), and closing MechBay recalls
   // every mission. Checked after the waits before and during launch, since
   // a recall can land during any of them.
-  const isCancelled = (): boolean =>
-    opts.missions.closing ||
-    state.getState().deployments.find((d) => d.id === deploymentId)?.status === 'cancelled'
+  // History trimming keeps every open mission, so a mission missing from it
+  // already ended (a recall, then trimmed): treat it as recalled.
+  const isCancelled = (): boolean => {
+    if (opts.missions.closing) return true
+    const mission = state.getState().deployments.find((d) => d.id === deploymentId)
+    return mission === undefined || mission.status === 'cancelled'
+  }
   // How the mission was recalled ("by the commander", "when MechBay
   // closed"), for the mech's memory.
   const recalledAs = (): string =>

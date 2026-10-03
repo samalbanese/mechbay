@@ -369,6 +369,31 @@ describe('recall', () => {
     }
   })
 
+  it('stops a late agent whose recalled mission was trimmed from history while it started', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const { runner, runs } = controlled()
+    const slowRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => (await gate, runner.spawn(...args))
+    }
+    const { state, deploy, abort, mission } = setup(slowRunner)
+    try {
+      const { deploymentId } = await deploy(0)
+      await vi.waitFor(() => expect(mission(deploymentId)?.status).toBe('working'))
+      await abort(deploymentId)
+      // Newer missions push the cancelled one out of the 200-mission history.
+      state.updateState((s) => ({
+        ...s,
+        deployments: s.deployments.filter((d) => d.id !== deploymentId)
+      }))
+      release()
+      await vi.waitFor(() => expect(runs[0]?.aborted).toBe(true))
+    } finally {
+      release()
+    }
+  })
+
   it('holds the slot and the mech for a recall that lands while the agent is still starting', async () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
