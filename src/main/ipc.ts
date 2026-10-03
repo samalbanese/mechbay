@@ -380,8 +380,7 @@ export function registerIpc(opts: IpcDeps): void {
           `${companion.name} is already on a mission. Wait for it to return, or recall it first.`
         )
       }
-      const stopping = new Set(opts.missions.stoppingIds())
-      if (s.deployments.some((d) => d.companionId === companion.id && stopping.has(d.id))) {
+      if (opts.missions.heldMechs().has(companion.id)) {
         throw new Error(
           `${companion.name} is still standing down from its last mission. Try again in a few seconds.`
         )
@@ -674,7 +673,7 @@ export function startQueuedMissions(opts: IpcDeps): void {
   }
 
   for (;;) {
-    const next = missionsToStart(state.getState(), new Set(opts.missions.stoppingIds()))[0]
+    const next = missionsToStart(state.getState(), opts.missions.heldMechs())[0]
     if (!next) return
     const s = state.getState()
     const companion = s.companions.find((c) => c.id === next.companionId)
@@ -862,22 +861,29 @@ async function runDeployment(
       )
       return
     }
-    result = await runner.spawn(facility.path, fullPrompt, {
-      model: companion.model,
-      env: launchEnv,
-      autonomy: level ?? undefined
-    })
-    const started = result
-    opts.missions.set(deploymentId, { abort: () => started.abort() })
-    // Recalled while the agent was starting: stop it now that it exists.
-    if (isCancelled()) {
-      void opts.missions
-        .get(deploymentId)!
-        .abort()
-        .finally(() => startQueuedMissions(opts))
-        .catch((err) => {
-          console.error(`[ipc] restarting the queue after recalling ${deploymentId} failed:`, err)
-        })
+    // The mech stays held from here until its agent exists (and, if it was
+    // recalled meanwhile, until that agent has stopped).
+    opts.missions.beginLaunch(deploymentId, companion.id)
+    try {
+      result = await runner.spawn(facility.path, fullPrompt, {
+        model: companion.model,
+        env: launchEnv,
+        autonomy: level ?? undefined
+      })
+      const started = result
+      opts.missions.set(deploymentId, { abort: () => started.abort() })
+      // Recalled while the agent was starting: stop it now that it exists.
+      if (isCancelled()) {
+        void opts.missions
+          .get(deploymentId)!
+          .abort()
+          .finally(() => startQueuedMissions(opts))
+          .catch((err) => {
+            console.error(`[ipc] restarting the queue after recalling ${deploymentId} failed:`, err)
+          })
+      }
+    } finally {
+      opts.missions.endLaunch(deploymentId)
     }
     const parser = new NarrationParser()
 

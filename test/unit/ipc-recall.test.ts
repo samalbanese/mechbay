@@ -368,6 +368,51 @@ describe('recall', () => {
       finishStop()
     }
   })
+
+  it('holds the slot and the mech for a recall that lands while the agent is still starting', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let finishStop!: () => void
+    const stopping = new Promise<void>((r) => (finishStop = r))
+    const { runner, runs } = controlled({ ignoreAbort: true })
+    let launching = 0
+    const slowRunner: Runner = {
+      isAvailable: runner.isAvailable,
+      spawn: async (...args) => {
+        if (launching++ === 0) await gate
+        const result = await runner.spawn(...args)
+        return {
+          ...result,
+          abort: async () => {
+            await result.abort()
+            await stopping
+          }
+        }
+      }
+    }
+    const { deploy, abort, mission } = setup(slowRunner, 1)
+    try {
+      const { deploymentId } = await deploy(0, 'first')
+      await vi.waitFor(() => expect(mission(deploymentId)?.status).toBe('working'))
+      // Recalled before the agent exists: nothing to stop yet.
+      await abort(deploymentId)
+      await expect(deploy(0, 'same mech')).rejects.toThrow('is still standing down')
+      const queued = await deploy(1, 'second')
+      await new Promise((r) => setTimeout(r, 50))
+      expect(runs).toHaveLength(0)
+      expect(mission(queued.deploymentId)?.status).toBe('queued')
+      // The late agent starts and is stopped; the line waits for that stop.
+      release()
+      await vi.waitFor(() => expect(runs[0]?.aborted).toBe(true))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(runs.map((r) => r.prompt)).toEqual(['first'])
+      finishStop()
+      await vi.waitFor(() => expect(runs.map((r) => r.prompt)).toEqual(['first', 'second']))
+    } finally {
+      release()
+      finishStop()
+    }
+  })
 })
 
 /** A runner whose abort records the call and then fails, as a broken kill would. */

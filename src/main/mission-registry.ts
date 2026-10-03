@@ -15,6 +15,9 @@ export interface MissionHandle {
 export class MissionRegistry {
   private readonly handles = new Map<string, MissionHandle>()
   private readonly stopping = new Map<string, Promise<void>>()
+  private readonly launching = new Set<string>()
+  /** The mech of each mission that is starting, running or stopping. */
+  private readonly mechs = new Map<string, string>()
   private readonly runs = new Set<Promise<void>>()
   private closingNow = false
 
@@ -44,9 +47,45 @@ export class MissionRegistry {
       .catch((err) => {
         console.error(`[missions] stopping ${missionId} failed:`, err)
       })
-      .finally(() => this.stopping.delete(missionId))
+      .finally(() => {
+        this.stopping.delete(missionId)
+        this.forgetMech(missionId)
+      })
     this.stopping.set(missionId, stopping)
     return stopping
+  }
+
+  /**
+   * A mission's agent is being started. Until endLaunch, its mech stays
+   * held even if the mission is recalled, since the agent may still appear.
+   */
+  beginLaunch(missionId: string, companionId: string): void {
+    this.launching.add(missionId)
+    this.mechs.set(missionId, companionId)
+  }
+
+  /** The launch returned or threw. A stop it began keeps the mech held. */
+  endLaunch(missionId: string): void {
+    this.launching.delete(missionId)
+    this.forgetMech(missionId)
+  }
+
+  private forgetMech(missionId: string): void {
+    if (this.launching.has(missionId) || this.stopping.has(missionId)) return
+    if (this.handles.has(missionId)) return
+    this.mechs.delete(missionId)
+  }
+
+  /**
+   * Mechs whose agent is starting or still stopping. The queue keeps their
+   * slot taken and a new mission for them waits: a recalled agent may
+   * otherwise run beside its mech's next one.
+   */
+  heldMechs(): Set<string> {
+    // Not every mission with a handle: an agent that survives its
+    // time-bounded stop keeps its handle, and would hold the line forever.
+    const ids = [...this.launching, ...this.stopping.keys()]
+    return new Set(ids.flatMap((id) => this.mechs.get(id) ?? []))
   }
 
   get(missionId: string): MissionHandle | undefined {
@@ -55,6 +94,7 @@ export class MissionRegistry {
 
   delete(missionId: string): void {
     this.handles.delete(missionId)
+    this.forgetMech(missionId)
   }
 
   ids(): string[] {

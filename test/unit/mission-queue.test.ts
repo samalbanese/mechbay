@@ -57,24 +57,32 @@ describe('mission queue rules', () => {
     expect(missionsToStart(state(list)).map((x) => x.id)).toEqual(['q2', 'q3'])
   })
 
-  it('keeps a cancelled mission in its slot while its stop is pending', () => {
+  it('keeps a standing-down mech in its slot while its stop is pending', () => {
     const list = [d('recalled', 'm1', 'cancelled', 1), d('q', 'm2', 'queued', 2)]
-    const holding = new Set(['recalled'])
-    expect(freeSlots(state(list, 1), holding)).toBe(0)
-    expect(missionsToStart(state(list, 1), holding)).toEqual([])
+    const held = new Set(['m1'])
+    expect(freeSlots(state(list, 1), held)).toBe(0)
+    expect(missionsToStart(state(list, 1), held)).toEqual([])
     expect(freeSlots(state(list, 1))).toBe(1)
   })
 
-  it('keeps a stopping mech busy without counting its active mission twice', () => {
+  it('keeps a standing-down mech busy without counting a mech with an active mission twice', () => {
     const list = [
       d('recalled', 'm1', 'cancelled', 1),
       d('running', 'm2', 'working', 2),
       d('same-mech', 'm1', 'queued', 3),
       d('other-mech', 'm3', 'queued', 4)
     ]
-    const holding = new Set(['recalled', 'running'])
-    expect(freeSlots(state(list), holding)).toBe(1)
-    expect(missionsToStart(state(list), holding).map((x) => x.id)).toEqual(['other-mech'])
+    const held = new Set(['m1', 'm2'])
+    expect(freeSlots(state(list), held)).toBe(1)
+    expect(missionsToStart(state(list), held).map((x) => x.id)).toEqual(['other-mech'])
+  })
+
+  it('still holds a standing-down mech after its mission was trimmed from history', () => {
+    // capDeployments may drop the cancelled mission while its agent stops.
+    const list = [d('same-mech', 'm1', 'queued', 3), d('other-mech', 'm2', 'queued', 4)]
+    const held = new Set(['m1'])
+    expect(freeSlots(state(list, 1), held)).toBe(0)
+    expect(missionsToStart(state(list, 2), held).map((x) => x.id)).toEqual(['other-mech'])
   })
 
   it('falls back to 3 at once when the saved limit is damaged, so the queue never stalls or floods', () => {

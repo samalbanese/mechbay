@@ -53,25 +53,41 @@ export function concurrencyCap(raw: unknown): number {
   return Math.max(1, Math.floor(raw))
 }
 
+/**
+ * Mechs whose agent is busy without an active mission: one recalled while it
+ * was still starting or stopping. `held` lists them by mech, not by mission,
+ * because history trimming may drop the cancelled mission meanwhile.
+ */
+function busyMechs(
+  deployments: Deployment[],
+  held: ReadonlySet<string>
+): { busy: Set<string>; running: number } {
+  const active = deployments.filter((d) => isActive(d.status))
+  const busy = new Set(active.map((d) => d.companionId))
+  let running = active.length
+  for (const mech of held) {
+    if (busy.has(mech)) continue
+    busy.add(mech)
+    running++
+  }
+  return { busy, running }
+}
+
 export function freeSlots(
   state: Pick<AppState, 'deployments' | 'settings'>,
-  holding: ReadonlySet<string> = new Set()
+  held: ReadonlySet<string> = new Set()
 ): number {
-  const running = state.deployments.filter((d) => isActive(d.status) || holding.has(d.id)).length
+  const { running } = busyMechs(state.deployments, held)
   return Math.max(0, concurrencyCap(state.settings.concurrencyCap) - running)
 }
 
 /** Which queued missions should start now: oldest first, one per mech, up to the free slots. */
 export function missionsToStart(
   state: Pick<AppState, 'deployments' | 'settings'>,
-  holding: ReadonlySet<string> = new Set()
+  held: ReadonlySet<string> = new Set()
 ): Deployment[] {
-  let slots = freeSlots(state, holding)
-  const busy = new Set(
-    state.deployments
-      .filter((d) => isActive(d.status) || holding.has(d.id))
-      .map((d) => d.companionId)
-  )
+  const { busy, running } = busyMechs(state.deployments, held)
+  let slots = Math.max(0, concurrencyCap(state.settings.concurrencyCap) - running)
   const start: Deployment[] = []
   for (const mission of queuedInOrder(state.deployments)) {
     if (slots === 0) break
