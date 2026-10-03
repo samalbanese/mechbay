@@ -949,10 +949,29 @@ async function runDeployment(
   }
 
   const finalStatus: DeploymentStatus = exitCode === 0 ? 'completed' : 'failed'
-  // Save the mech's memory before an optional diff can outlast the quit budget.
-  const closing = opts.missions.closing
-  if (closing) recordMemory(companion, facility, taskPrompt, recalledAs(), secretValues)
-  const diff = await computeDiffSummary(facility.path, baselineSha)
+  // The mech remembers each mission once. Closing MechBay gives the optional
+  // diff below no time to finish, so a quit records the memory first.
+  let remembered = false
+  const remember = (outcome: string): void => {
+    if (remembered) return
+    remembered = true
+    recordMemory(companion, facility, taskPrompt, outcome, secretValues)
+  }
+  if (opts.missions.closing) remember(recalledAs())
+  // Closing can also begin while the diff runs. A recall by the commander
+  // came first, so it is what the mech remembers.
+  const offClose = opts.missions.onClose(() => {
+    const recalled =
+      state.getState().deployments.find((d) => d.id === deploymentId)?.status === 'cancelled'
+    const ended = exitCode === 0 ? 'Completed.' : `Failed. Exit ${exitCode}.`
+    remember(recalled ? recalledAs() : `${ended} MechBay closed before its changes were counted.`)
+  })
+  let diff: Awaited<ReturnType<typeof computeDiffSummary>>
+  try {
+    diff = await computeDiffSummary(facility.path, baselineSha)
+  } finally {
+    offClose()
+  }
   const diffFields = diff
     ? {
         diffStats: {
@@ -995,15 +1014,7 @@ async function runDeployment(
     ...(denials.length ? { permissionDenials: denials } : {})
   })
 
-  if (!closing) {
-    recordMemory(
-      companion,
-      facility,
-      taskPrompt,
-      isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
-      secretValues
-    )
-  }
+  remember(isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome)
 }
 
 /**

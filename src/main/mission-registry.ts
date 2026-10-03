@@ -20,6 +20,7 @@ export class MissionRegistry {
   private readonly mechs = new Map<string, string>()
   private readonly runs = new Set<Promise<void>>()
   private closingNow = false
+  private readonly closeListeners = new Set<() => void>()
 
   /** True once MechBay has begun closing: nothing new may start. */
   get closing(): boolean {
@@ -29,6 +30,20 @@ export class MissionRegistry {
   /** MechBay is closing: refuse new missions and stop any agent that still registers. */
   close(): void {
     this.closingNow = true
+    for (const listener of [...this.closeListeners]) {
+      try {
+        listener()
+      } catch (err) {
+        console.error('[missions] a close listener failed:', err)
+      }
+    }
+    this.closeListeners.clear()
+  }
+
+  /** Run `listener` once when closing begins. Returns a function that cancels it. */
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener)
+    return () => this.closeListeners.delete(listener)
   }
 
   set(missionId: string, handle: MissionHandle): void {

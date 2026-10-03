@@ -758,6 +758,30 @@ describe('what a recalled mech remembers', () => {
     })
   })
 
+  it('saves the memory of a mission already counting its changes when MechBay closes', async () => {
+    let finishDiff!: () => void
+    const diff = new Promise<Awaited<ReturnType<typeof computeDiffSummary>>>((resolve) => {
+      finishDiff = () => resolve({ filesChanged: 1, insertions: 2, deletions: 0, files: [] })
+    })
+    vi.mocked(computeDiffSummary).mockImplementationOnce(() => diff)
+    const { runner, runs } = controlled()
+    const { state, missions, deploy } = setup(runner)
+    await deploy(0)
+    await vi.waitFor(() => expect(runs).toHaveLength(1))
+    // The agent finishes on its own; the slow diff starts before closing does.
+    runs[0].finish(0)
+    await vi.waitFor(() => expect(computeDiffSummary).toHaveBeenCalled())
+    try {
+      await shutdownMissions({ state, missions, logs: { flushAll: vi.fn() }, timeoutMs: 300 })
+      // No waiting: MechBay exits now, while the diff is still pending.
+      expect(lastMemoryOutcome()).toBe('Completed. MechBay closed before its changes were counted.')
+    } finally {
+      finishDiff()
+      await missions.settleAll(2000)
+    }
+    expect(appendMemoryEntry).toHaveBeenCalledTimes(1)
+  })
+
   it('waits for a mission still preparing its launch, and never starts its agent', async () => {
     let open!: () => void
     baseline.gate = new Promise<void>((r) => (open = r))
