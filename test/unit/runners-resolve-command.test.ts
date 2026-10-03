@@ -197,6 +197,24 @@ describe('resolved CLI launch', () => {
     )
   })
 
+  it('fails a launch whose PATH lookup stalls, and never spawns when it answers late', async () => {
+    let answer!: (file: string) => void
+    const which = vi.fn(() => new Promise<string | null>((resolve) => (answer = resolve)))
+    const spawnProcess = vi.fn(() => new EventEmitter())
+    const runner = new CodexRunner({
+      which,
+      spawnProcess: spawnProcess as never,
+      lookupTimeoutMs: 20
+    })
+
+    await expect(runner.spawn(process.cwd(), 'task')).rejects.toThrow(
+      'Finding codex on PATH took too long'
+    )
+    answer(String.raw`C:\bin\codex.cmd`)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(spawnProcess).not.toHaveBeenCalled()
+  })
+
   it('rejects a missing command instead of spawning the bare name', async () => {
     const spawnProcess = vi.fn(() => new EventEmitter())
     const runner = new CodexRunner({ which: async () => null, spawnProcess: spawnProcess as never })

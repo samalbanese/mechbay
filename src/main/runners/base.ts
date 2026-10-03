@@ -29,7 +29,16 @@ export interface CliRunnerDeps {
   profileArgs?: string[]
   /** Ends the child and everything it started. Defaults to killProcessTree. */
   killTree?: (child: ChildProcess) => Promise<void>
+  /** How long finding the CLI on PATH may take before the launch fails. */
+  lookupTimeoutMs?: number
 }
+
+/**
+ * Finding a CLI reads each PATH folder; one on an unreachable network drive
+ * can stall for a long time. A launch fails after this instead, so a mission
+ * recalled meanwhile does not hold its mech until the lookup returns.
+ */
+export const LOOKUP_TIMEOUT_MS = 10_000
 
 function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key = Object.keys(env).find((key) => key.toUpperCase() === name)
@@ -126,12 +135,14 @@ export abstract class CliRunner implements Runner {
   protected platform: NodeJS.Platform
   protected profileArgs: string[]
   protected killTree: (child: ChildProcess) => Promise<void>
+  protected lookupTimeoutMs: number
 
   constructor(deps: Partial<CliRunnerDeps> = {}) {
     this.platform = deps.platform ?? process.platform
     this.which = deps.which ?? ((cmd) => resolveOnPath(cmd, process.env, this.platform))
     this.spawnProcess = deps.spawnProcess ?? (crossSpawn as typeof nodeSpawn)
     this.profileArgs = deps.profileArgs ?? []
+    this.lookupTimeoutMs = deps.lookupTimeoutMs ?? LOOKUP_TIMEOUT_MS
     this.killTree =
       deps.killTree ?? ((child) => killProcessTree(child, { platform: this.platform }))
   }
@@ -161,7 +172,25 @@ export abstract class CliRunner implements Runner {
   }
 
   async spawn(cwd: string, prompt: string, options?: RunnerSpawnOptions): Promise<SpawnResult> {
-    const file = await this.which(this.command)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `Finding ${this.command} on PATH took too long. A folder on PATH may be on a drive that is not responding.`
+            )
+          ),
+        this.lookupTimeoutMs
+      )
+    })
+    let file: string | null
+    try {
+      // A lookup that answers after the deadline is ignored: nothing spawns.
+      file = await Promise.race([this.which(this.command), timedOut])
+    } finally {
+      clearTimeout(timer)
+    }
     if (file === null) throw new Error(`${this.command} was not found on PATH`)
     const spawnOptions = {
       cwd,
