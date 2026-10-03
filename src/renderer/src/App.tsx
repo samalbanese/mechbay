@@ -46,7 +46,12 @@ function App(): React.JSX.Element {
   } | null>(null)
   const [recoveryZombies, setRecoveryZombies] = useState<Deployment[] | null>(null)
   const [stateHealth, setStateHealth] = useState<StateHealth | null>(null)
+  // The loading notice (an upgrade, a fresh bay, a read-only bay) and the
+  // save-failure warning are acknowledged separately: a save that recovers
+  // must not hide a notice nobody has read. The warning opens at most once
+  // per launch; the NOT SAVING chip covers any later failure.
   const [stateNoticeDismissed, setStateNoticeDismissed] = useState(false)
+  const [writeWarning, setWriteWarning] = useState<'unseen' | 'showing' | 'done'>('unseen')
   const [browsingFacilityId, setBrowsingFacilityId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<SidebarTab>('operations')
   const [demo, setDemo] = useState(false)
@@ -58,7 +63,11 @@ function App(): React.JSX.Element {
   const [debriefQueue, setDebriefQueue] = useState<string[]>([])
   const [bootDone, setBootDone] = useState(false)
   const handleBootDone = useCallback(() => setBootDone(true), [])
-  const dismissStateNotice = useCallback(() => setStateNoticeDismissed(true), [])
+  const dismissStateNotice = useCallback(() => {
+    // The save warning also shows the loading notice, so OK covers both.
+    setWriteWarning((w) => (w === 'showing' ? 'done' : w))
+    setStateNoticeDismissed(true)
+  }, [])
   const missionLogs = useMissionLogs(state?.deployments ?? [])
   // Flips as the splash starts fading, so the HUD's staggered reveal overlaps it.
   const [bootRevealed, setBootRevealed] = useState(false)
@@ -69,7 +78,6 @@ function App(): React.JSX.Element {
   const gameRef = useRef<Phaser.Game | null>(null)
   const previousStateRef = useRef<AppState | null>(null)
   const latestStateRef = useRef<AppState | null>(null)
-  const writeErrorSeenRef = useRef(false)
 
   // Subscribe to IPC state (logs arrive through useMissionLogs)
   useEffect(() => {
@@ -78,12 +86,10 @@ function App(): React.JSX.Element {
     const receiveHealth = (health: StateHealth): void => {
       if (!active) return
       setStateHealth(health)
-      if (health.ok && health.writeError !== undefined && !writeErrorSeenRef.current) {
-        writeErrorSeenRef.current = true
-        setStateNoticeDismissed(false)
-      } else if (health.ok && health.writeError === undefined && writeErrorSeenRef.current) {
-        setStateNoticeDismissed(true)
-      }
+      const failing = health.ok && health.writeError !== undefined
+      setWriteWarning((w) =>
+        w === 'unseen' && failing ? 'showing' : w === 'showing' && !failing ? 'done' : w
+      )
     }
     const offHealth = window.mechbay.onStateHealthChange((health) => {
       healthChanged = true
@@ -369,11 +375,19 @@ function App(): React.JSX.Element {
   const debriefFacility = state?.facilities.find(
     (facility) => facility.id === debriefDeployment?.facilityId
   )
-  // Shown once per launch; the NOT SAVING chip stays after it is dismissed.
-  const showStateNotice =
+  const showWriteWarning =
+    writeWarning === 'showing' && stateHealth?.ok === true && stateHealth.writeError !== undefined
+  const unreadNotice =
     !stateNoticeDismissed &&
     stateHealth !== null &&
-    (!stateHealth.ok || Boolean(stateHealth.notice) || stateHealth.writeError !== undefined)
+    (!stateHealth.ok || Boolean(stateHealth.notice))
+  const showStateNotice = showWriteWarning || unreadNotice
+  // Without the warning open, the dialog is about the notice alone.
+  let noticeHealth = stateHealth
+  if (stateHealth?.ok && !showWriteWarning && stateHealth.writeError !== undefined) {
+    const { writeError: _writeError, ...notice } = stateHealth
+    noticeHealth = notice
+  }
   const otherModalOpen = Boolean(
     pendingDeploy ||
     bulkImportOpen ||
@@ -615,8 +629,8 @@ function App(): React.JSX.Element {
         <CrashRecoveryModal zombies={recoveryZombies} onDismiss={() => setRecoveryZombies(null)} />
       )}
 
-      {stateHealth && showStateNotice && (
-        <StateRecoveryModal health={stateHealth} onDismiss={dismissStateNotice} />
+      {noticeHealth && showStateNotice && (
+        <StateRecoveryModal health={noticeHealth} onDismiss={dismissStateNotice} />
       )}
 
       {bulkImportOpen && <BulkImportModal onClose={() => setBulkImportOpen(false)} />}

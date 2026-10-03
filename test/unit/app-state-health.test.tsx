@@ -87,6 +87,29 @@ describe('saved bay health in App', () => {
     expect(offHealth).toHaveBeenCalledOnce()
   })
 
+  it('keeps an unread loading notice on screen when the save recovers', async () => {
+    initialHealth = { ok: true, notice: 'Old file kept.', freshBay: true }
+    render(<App />)
+    act(() => emitHealth({ ...initialHealth, writeError: 'ENOSPC' }))
+    await screen.findByRole('alertdialog', { name: "MechBay can't save right now" })
+    // The save works again before the player clicked OK.
+    act(() => emitHealth(initialHealth))
+    expect(screen.queryByText('NOT SAVING')).toBeNull()
+    expect(screen.getByRole('alertdialog', { name: 'Started a fresh bay' })).toBeTruthy()
+    expect(screen.getByText(/Old file kept\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('counts an acknowledged save failure as reading the notice it showed', async () => {
+    initialHealth = { ok: true, notice: 'Old file kept.', writeError: 'EPERM' }
+    render(<App />)
+    await screen.findByRole('alertdialog', { name: "MechBay can't save right now" })
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    act(() => emitHealth({ ok: true, notice: 'Old file kept.' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
   it('keeps a newer health event when the initial health request finishes late', async () => {
     let resolveHealth!: (health: StateHealth) => void
     window.mechbay.getStateHealth = () =>
