@@ -12,7 +12,8 @@ always finishes cleanly.
   project folder could hold a program named like an agent CLI (or like
   `node`) and MechBay would run that instead of the real one when a mission
   started there. MechBay now finds each CLI on your PATH without ever
-  looking in the project folder, and starts it by its full path. CLIs
+  looking in the project folder, starts it by its full path, and keeps the
+  project folder out of the search path the agent itself uses. CLIs
   installed from the Microsoft Store keep working.
 - **Secrets that overlap are hidden completely.** When two saved keys
   overlapped in a log line, part of one could show. The whole stretch is
@@ -25,7 +26,8 @@ always finishes cleanly.
   before they were written to their new files. Now each mission's lines
   stay in the save until its new log is confirmed complete, and a launch
   that was interrupted picks up where it left off. A log file left half
-  written is replaced, and leftover temporary files are cleaned up.
+  written is replaced (lines it already had stay hidden, even if you
+  removed a key since), and leftover temporary files are cleaned up.
 - **A failed save is no longer silent.** If MechBay cannot write your bay
   (a sync tool holding the file, a full disk), the header shows NOT SAVING
   and a dialog explains what to try. MechBay keeps trying, and the badge
@@ -42,7 +44,8 @@ always finishes cleanly.
   stop.
 - **A recalled mech stands down before it goes out again.** Its slot is
   not handed to the next mission in line until its agent has actually
-  stopped, and sending it out right away says it is still standing down.
+  stopped, even when you recall it while its agent is still starting, and
+  sending it out right away says it is still standing down.
 - **Switching runtimes from the mech's panel works.** A switch that gives
   the mech more freedom (for example Claude to Gemini) failed there with
   "Confirm the switch" and nothing to click. The panel now asks first, as
