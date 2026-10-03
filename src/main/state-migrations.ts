@@ -116,24 +116,37 @@ function isTile(value: unknown): boolean {
   return isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y)
 }
 
+function hasStrings(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return keys.every((key) => typeof value[key] === 'string')
+}
+
+// Fields every release always wrote, and that boot and the crew roster read
+// before anything could repair them.
+const COMPANION_STRINGS = ['id', 'family', 'mechClass', 'name', 'soulPath', 'memoryPath'] as const
+const FACILITY_STRINGS = ['id', 'name', 'path', 'facilityType'] as const
+const DEPLOYMENT_STRINGS = ['id', 'companionId', 'facilityId', 'taskPrompt', 'status'] as const
+
 function hasCoreShape(value: unknown): value is Record<string, unknown> {
   return (
     isRecord(value) &&
     Array.isArray(value.companions) &&
     value.companions.every(
       (companion) =>
-        isRecord(companion) && typeof companion.id === 'string' && isTile(companion.homeTile)
+        isRecord(companion) &&
+        hasStrings(companion, COMPANION_STRINGS) &&
+        isTile(companion.homeTile)
     ) &&
     Array.isArray(value.facilities) &&
-    value.facilities.every((facility) => isRecord(facility) && isTile(facility.tile)) &&
+    value.facilities.every(
+      (facility) =>
+        isRecord(facility) && hasStrings(facility, FACILITY_STRINGS) && isTile(facility.tile)
+    ) &&
     Array.isArray(value.deployments) &&
     value.deployments.every(
       (deployment) =>
         isRecord(deployment) &&
-        typeof deployment.id === 'string' &&
-        typeof deployment.companionId === 'string' &&
-        typeof deployment.facilityId === 'string' &&
-        typeof deployment.status === 'string'
+        hasStrings(deployment, DEPLOYMENT_STRINGS) &&
+        Number.isFinite(deployment.startedAt)
     ) &&
     isRecord(value.settings)
   )

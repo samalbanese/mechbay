@@ -168,7 +168,17 @@ describe('migrateState', () => {
         { facilities: [{ ...loadV2().facilities[0], tile: { x: Infinity, y: 0 } }] }
       ],
       ['companion id', { companions: [{ ...loadV2().companions[0], id: null }] }],
-      ['deployment status', { deployments: [{ ...loadV2().deployments[0], status: null }] }]
+      ['deployment status', { deployments: [{ ...loadV2().deployments[0], status: null }] }],
+      // Boot reads these (the folder whitelist, the crew roster) outside the
+      // constructor's guard, so a missing one must not get that far.
+      ['companion soul path', { companions: [{ ...loadV2().companions[0], soulPath: null }] }],
+      ['companion memory path', { companions: [{ ...loadV2().companions[0], memoryPath: 7 }] }],
+      ['companion name', { companions: [{ ...loadV2().companions[0], name: null }] }],
+      ['companion mech class', { companions: [{ ...loadV2().companions[0], mechClass: null }] }],
+      ['facility path', { facilities: [{ ...loadV2().facilities[0], path: null }] }],
+      ['facility name', { facilities: [{ ...loadV2().facilities[0], name: undefined }] }],
+      ['deployment prompt', { deployments: [{ ...loadV2().deployments[0], taskPrompt: null }] }],
+      ['deployment start', { deployments: [{ ...loadV2().deployments[0], startedAt: 'soon' }] }]
     ])('calls an invalid %s unreadable', (_label, damage) => {
       expect(migrateState({ ...loadV2(), version, ...damage }).kind).toBe('unreadable')
     })
