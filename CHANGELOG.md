@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.4.4 - 2026-10-02
+## v1.4.4 - 2026-10-03
 
 A safety release: your saved bay and its logs are harder to lose, agents
 start only from where you installed them, and closing or recalling a mission
@@ -60,7 +60,7 @@ always finishes cleanly.
 - A mech whose saved autonomy level is unrecognized shows "Unknown"
   instead of guessing.
 
-## v1.4.3 - 2026-10-02
+## v1.4.3 - 2026-10-03
 
 Polish on top of v1.4.2: the bay fills its panel, crew cards stay tidy,
 and error messages read like sentences.
