@@ -59,6 +59,9 @@ always finishes cleanly.
   easier to read on added and removed lines.
 - A mech whose saved autonomy level is unrecognized shows "Unknown"
   instead of guessing.
+- The v1.4.2 notes said nothing in the app was smaller than 11px. That
+  holds for the panels, but labels drawn on the bay map can be smaller at
+  the default zoom. The v1.4.2 entry below now says so.
 
 ## v1.4.3 - 2026-10-03
 
@@ -142,9 +145,10 @@ each mech may do.
 
 ### Changed
 
-- **Text you can read.** Nothing in the app is smaller than 11px any more,
-  log and diff text is 13px, and the faintest grays are brighter. Bay
-  labels, unit plates and map tags grew to match.
+- **Text you can read.** Nothing in the app's panels is smaller than 11px
+  any more, log and diff text is 13px, and the faintest grays are brighter.
+  Bay labels, unit plates and map tags grew to match, though labels drawn
+  on the map itself can still be smaller at the default zoom.
 - **The queue is fair.** Missions you send while every slot is busy start
   in the order you sent them, every free slot fills, and a mech takes one
   mission at a time. A waiting mission shows its place in line.
