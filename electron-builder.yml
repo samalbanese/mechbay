@@ -31,7 +31,7 @@ asarUnpack:
   - scripts/kimi_fireworks.py
 publish:
   provider: github
-  owner: relaywright
+  owner: samalbanese
   repo: mechbay
   releaseType: draft
 win:
@@ -72,7 +72,7 @@ dmg:
 linux:
   target:
     - AppImage
-  maintainer: relaywright <220244294+relaywright@users.noreply.github.com>
+  maintainer: Sam Albanese <220244294+samalbanese@users.noreply.github.com>
   category: Development
   desktop:
     entry:

@@ -13,7 +13,7 @@ const SHIPPED_INSTALLER_GUID = '5046ab0a-889b-59aa-921f-20e31c899a46'
 describe('app identity', () => {
   const appId = BUILDER.match(/^appId: (\S+)$/m)?.[1]
 
-  it('uses the relaywright app id in the installer and the Windows taskbar id', () => {
+  it('keeps the original app id in the installer and the Windows taskbar id', () => {
     expect(appId).toBe('io.github.relaywright.mechbay')
     expect(MAIN).toContain(`setAppUserModelId('${appId}')`)
   })
