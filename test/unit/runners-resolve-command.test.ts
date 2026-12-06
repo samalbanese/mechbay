@@ -52,7 +52,9 @@ describe('resolveOnPath', () => {
 
   it('never finds a command that exists only in the current directory', async () => {
     const { root, bin } = await fixture()
-    const command = path.basename(root)
+    // A unique name that is not the fixture folder itself: without an
+    // extension (macOS, Linux) the folder's own name would collide with it.
+    const command = `${path.basename(root)}-agent`
     const file = path.join(process.cwd(), `${command}${extension}`)
     cleanupPaths.push(file)
     await executable(file)
