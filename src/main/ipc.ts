@@ -339,8 +339,7 @@ export function registerIpc(opts: IpcDeps): void {
   // do with them (picker UI, facility binding, etc.). We intentionally
   // DO NOT auto-populate facilities from scan results — how scanned
   // projects map onto the 6 seeded archetype-facilities is a design
-  // decision the user needs to make. See docs/overnight-prep/
-  // 2026-04-17-project-scanner-facility-binding.md for the analysis.
+  // decision the user needs to make.
   ipcMain.handle(IPC.SCAN_PROJECTS, async (): Promise<DiscoveredProject[]> => {
     const s = state.getState()
     const results = await scanProjects(s.settings.projectsDir, s.settings.ignoredMarkers)
