@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Take the diff with you.** The Mission Debrief can copy the whole
+  mission as one unified patch or save it as a `.patch` file (named after
+  the mech, the project and the time). `git apply` accepts it, so a
+  mission's changes can be carried to another checkout or attached to a
+  review. New files, binary files and truncated patches are marked in the
+  file's plain-text header, and every path goes through the same
+  containment checks as the diff viewer.
+- **Reproducible link preview.** `npm run render:social` renders the
+  social-preview card from an HTML template inside the app's own Electron,
+  from the current bay screenshot, the mech portraits and the bundled fonts.
+
+### Changed
+
+- **The engineering log is linked from the README** (decisions,
+  post-mortems, the design system, the art brief and the release
+  checklist), with a short map of the quality gates.
+
+### Fixed
+
+- The "unreadable directory" scanner test is skipped when the suite runs
+  as root (root can read a mode-000 directory, so the test could only fail
+  for the wrong reason).
+
+### Security
+
+- Updated `react` and `react-dom` from 19.3.0 to 19.3.1, the fix for the React Server Components
+  remote code execution and Server Functions denial of service advisories (GHSA-xqc2-xf4c-x3h3,
+  GHSA-h3gv-c5rc-p453). The app does not use the affected server packages; the bump keeps React on the patched release.
+- Updated the build-time `undici` (pulled in by `node-gyp`) from 6.28.1 to 6.29.1, the fix for the
+  October 2026 undici advisories (TLS validation bypass, cache poisoning, denial of service), and
+  `http-cache-semantics` to 4.3.0.
+- Electron stays on 39.8.10, which is end of life. A major Electron upgrade is still needed.
+
 ## v1.4.4 - 2026-10-03
 
 A safety release: your saved bay and its logs are harder to lose, agents
