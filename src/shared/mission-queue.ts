@@ -53,17 +53,41 @@ export function concurrencyCap(raw: unknown): number {
   return Math.max(1, Math.floor(raw))
 }
 
-export function freeSlots(state: Pick<AppState, 'deployments' | 'settings'>): number {
-  const running = state.deployments.filter((d) => isActive(d.status)).length
+/**
+ * Mechs whose agent is busy without an active mission: one recalled while it
+ * was still starting or stopping. `held` lists them by mech, not by mission,
+ * because history trimming may drop the cancelled mission meanwhile.
+ */
+function busyMechs(
+  deployments: Deployment[],
+  held: ReadonlySet<string>
+): { busy: Set<string>; running: number } {
+  const active = deployments.filter((d) => isActive(d.status))
+  const busy = new Set(active.map((d) => d.companionId))
+  let running = active.length
+  for (const mech of held) {
+    if (busy.has(mech)) continue
+    busy.add(mech)
+    running++
+  }
+  return { busy, running }
+}
+
+export function freeSlots(
+  state: Pick<AppState, 'deployments' | 'settings'>,
+  held: ReadonlySet<string> = new Set()
+): number {
+  const { running } = busyMechs(state.deployments, held)
   return Math.max(0, concurrencyCap(state.settings.concurrencyCap) - running)
 }
 
 /** Which queued missions should start now: oldest first, one per mech, up to the free slots. */
-export function missionsToStart(state: Pick<AppState, 'deployments' | 'settings'>): Deployment[] {
-  let slots = freeSlots(state)
-  const busy = new Set(
-    state.deployments.filter((d) => isActive(d.status)).map((d) => d.companionId)
-  )
+export function missionsToStart(
+  state: Pick<AppState, 'deployments' | 'settings'>,
+  held: ReadonlySet<string> = new Set()
+): Deployment[] {
+  const { busy, running } = busyMechs(state.deployments, held)
+  let slots = Math.max(0, concurrencyCap(state.settings.concurrencyCap) - running)
   const start: Deployment[] = []
   for (const mission of queuedInOrder(state.deployments)) {
     if (slots === 0) break
@@ -73,6 +97,20 @@ export function missionsToStart(state: Pick<AppState, 'deployments' | 'settings'
     slots--
   }
   return start
+}
+
+/**
+ * Queued missions that really wait. Every new mission is saved as queued and
+ * the scheduler starts it a moment later when a slot is free, so a queued
+ * status alone does not mean the lane is full.
+ */
+export function waitingInLine(state: Pick<AppState, 'deployments' | 'settings'>): Set<string> {
+  const starting = new Set(missionsToStart(state).map((d) => d.id))
+  return new Set(
+    queuedInOrder(state.deployments)
+      .filter((d) => !starting.has(d.id))
+      .map((d) => d.id)
+  )
 }
 
 export function hasOpenMission(deployments: Deployment[], companionId: string): boolean {

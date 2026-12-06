@@ -71,4 +71,36 @@ describe('redactSecrets', () => {
       'reading the configuration\u2026'
     )
   })
+
+  it('hides a cut-off secret that starts with a shorter complete secret', () => {
+    expect(
+      redactSecrets('x-api-key: sk-ant-api03-ABCDEFGHIJK…', [
+        'sk-ant-api03-',
+        'sk-ant-api03-ABCDEFGHIJKLMNOP'
+      ])
+    ).toBe('x-api-key: [redacted]…')
+  })
+
+  it('hides a cut-off secret containing a shorter complete secret in the middle', () => {
+    expect(
+      redactSecrets('tok AAAA1111SHORTSEC2222BB…', ['SHORTSEC', 'AAAA1111SHORTSEC2222BBBBCCCC'])
+    ).toBe('tok [redacted]…')
+  })
+
+  it('merges a complete secret overlapping the start of a cut-off secret', () => {
+    expect(
+      redactSecrets('zzzzzzzzsk-ant-api03-ABCDEF…', [
+        'zzzzzzzzsk-ant-api0',
+        'sk-ant-api03-ABCDEFGHIJKLMNOP'
+      ])
+    ).toBe('[redacted]…')
+  })
+
+  it('replaces adjacent secret spans with a single redaction', () => {
+    expect(redactSecrets('abcdefghabcdefgh', ['abcdefgh'])).toBe('[redacted]')
+  })
+
+  it('merges overlapping complete secrets without leaving either tail visible', () => {
+    expect(redactSecrets('abcdefghijklm', ['abcdefgh', 'fghijklm'])).toBe('[redacted]')
+  })
 })

@@ -31,9 +31,11 @@ export interface MissionLogSink {
 type LogFs = Pick<
   typeof nodeFs,
   | 'appendFileSync'
+  | 'closeSync'
   | 'existsSync'
   | 'lstatSync'
   | 'mkdirSync'
+  | 'openSync'
   | 'readFileSync'
   | 'readdirSync'
   | 'renameSync'
@@ -174,8 +176,9 @@ export class LogStore implements MissionLogSink {
 
   /**
    * Delete log files of missions not in `keepIds`. Returns how many were
-   * removed. Only plain files named `<mission id>.jsonl` directly inside the
-   * log folder are candidates: links, folders and anything else are left
+   * removed. Also removes abandoned import files named `<mission id>.jsonl.tmp`.
+   * Only plain mission log or import files directly inside the log folder
+   * are candidates: links, folders and anything else are left
    * alone, and nothing happens when the log folder itself is a link.
    */
   prune(keepIds: Iterable<string>): number {
@@ -190,9 +193,11 @@ export class LogStore implements MissionLogSink {
     }
     let removed = 0
     for (const name of names) {
-      if (!name.endsWith(LOG_EXT)) continue
-      const id = name.slice(0, -LOG_EXT.length)
-      if (!isValidMissionId(id) || keep.has(id) || this.missions.has(id)) continue
+      const temporary = name.endsWith(`${LOG_EXT}.tmp`)
+      const ext = temporary ? `${LOG_EXT}.tmp` : LOG_EXT
+      if (!name.endsWith(ext)) continue
+      const id = name.slice(0, -ext.length)
+      if (!isValidMissionId(id) || (!temporary && keep.has(id)) || this.missions.has(id)) continue
       const file = path.join(this.dir, name)
       try {
         // lstat, not stat: a link named like a log is never followed or removed.
@@ -207,12 +212,16 @@ export class LogStore implements MissionLogSink {
   }
 
   /**
-   * Move schema 2 log chunks into files. Skips a mission whose file already
-   * exists, and any chunk a hand-edited or damaged save left malformed.
+   * Move schema 2 log chunks into files. Skips a mission only when its file
+   * holds every expected entry, and skips malformed chunks in a damaged save.
    * v1.4.0 saved lines before redaction existed, so each one goes through
-   * `redact` on the way in.
+   * `redact` on the way in. Returns the lines written and the number of
+   * missions whose log could not be written, with their ids for retrying.
    */
-  importLegacy(chunks: LogChunkV2[], redact: (text: string) => string = (text) => text): number {
+  importLegacy(
+    chunks: LogChunkV2[],
+    redact: (text: string) => string = (text) => text
+  ): { lines: number; failed: number; failedMissionIds: string[] } {
     const byMission = new Map<string, LogChunkV2[]>()
     for (const chunk of chunks as unknown[]) {
       if (!isLegacyChunk(chunk)) continue
@@ -221,50 +230,99 @@ export class LogStore implements MissionLogSink {
       byMission.set(chunk.deploymentId, list)
     }
     let imported = 0
+    const failedMissionIds: string[] = []
     for (const [missionId, list] of byMission) {
       const file = this.fileFor(missionId)
-      if (this.fs.existsSync(file)) continue
-      const lines = [...list]
-        .sort((a, b) => a.timestamp - b.timestamp)
-        .map((c, i): LogChunk => ({
-          id: `${missionId}:${i + 1}`,
-          deploymentId: missionId,
-          seq: i + 1,
-          timestamp: c.timestamp,
-          stream: c.stream,
-          text: capLine(redact(c.text)),
-          ...(c.thoughtKind === 'intent' || c.thoughtKind === 'findings'
-            ? { thoughtKind: c.thoughtKind }
-            : {})
-        }))
+      const tmp = `${file}.tmp`
       try {
+        const expected = [...list]
+          .sort((a, b) => a.timestamp - b.timestamp)
+          .map((c, i): LogChunk & { original: string } => ({
+            id: `${missionId}:${i + 1}`,
+            deploymentId: missionId,
+            seq: i + 1,
+            timestamp: c.timestamp,
+            stream: c.stream,
+            text: '',
+            original: c.text,
+            ...(c.thoughtKind === 'intent' || c.thoughtKind === 'findings'
+              ? { thoughtKind: c.thoughtKind }
+              : {})
+          }))
+        const existing = this.fs.existsSync(file)
+        const saved = new Map<number, LogChunk>()
+        if (existing) {
+          for (const entry of this.readSavedFile(file).entries) {
+            if (typeof entry?.seq === 'number') saved.set(entry.seq, entry)
+          }
+        }
+        // The same line as the save's, whatever its text: an import's text
+        // differs only by which keys were known when it was redacted.
+        const savedLine = (line: LogChunk): LogChunk | undefined => {
+          const entry = saved.get(line.seq)
+          return entry?.id === line.id &&
+            entry.deploymentId === line.deploymentId &&
+            entry.timestamp === line.timestamp &&
+            entry.stream === line.stream &&
+            entry.thoughtKind === line.thoughtKind &&
+            typeof entry.text === 'string'
+            ? entry
+            : undefined
+        }
+        // A file with every line is a finished import. Rewriting it could
+        // undo redaction by a key the player has since removed.
+        if (existing && expected.every((line) => savedLine(line))) continue
+        // A partial file is replaced, and a line it already held is hidden by
+        // both its saved redaction and today's keys.
+        const lines = expected.map(({ original, ...line }): LogChunk => {
+          const entry = savedLine(line)
+          return { ...line, text: capLine(redact(entry ? entry.text : original)) }
+        })
         this.ensureDir()
         // Write aside, then rename: a crash mid-import leaves only a .tmp
-        // file, never a half log that the existence check above would
-        // later mistake for a finished import.
-        const tmp = `${file}.tmp`
+        // file. A partial final file from a prior direct write is replaced.
         const data = lines.map((l) => JSON.stringify(l)).join('\n') + '\n'
         this.fs.writeFileSync(tmp, data)
         try {
           this.fs.renameSync(tmp, file)
         } catch (err) {
+          // A partial existing log must be replaced atomically. A refused
+          // rename leaves it and the inline source intact for the next launch.
+          if (existing) throw err
           // Antivirus or the search indexer can hold a just-written file on
           // Windows. Write the log directly instead ('wx': never over a log
           // that appeared meanwhile) and drop the temporary copy.
           console.warn(`[log-store] rename refused for ${missionId}; writing directly:`, err)
-          this.fs.writeFileSync(file, data, { flag: 'wx' })
           try {
-            this.fs.unlinkSync(tmp)
-          } catch (unlinkErr) {
-            console.warn(`[log-store] could not remove ${path.basename(tmp)}:`, unlinkErr)
+            // Open first: once 'wx' succeeds the file is this import's own,
+            // so only a failure after that point may remove it.
+            const fd = this.fs.openSync(file, 'wx')
+            let written = false
+            try {
+              this.fs.writeFileSync(fd, data)
+              written = true
+            } finally {
+              try {
+                this.fs.closeSync(fd)
+              } finally {
+                // A write cut short (disk full) leaves a prefix that the
+                // next launch must not mistake for a finished import.
+                if (!written) this.removeQuietly(file)
+              }
+            }
+          } finally {
+            this.removeQuietly(tmp)
           }
         }
         imported += lines.length
       } catch (err) {
+        failedMissionIds.push(missionId)
         console.warn(`[log-store] could not import logs for ${missionId}:`, err)
+      } finally {
+        this.removeQuietly(tmp)
       }
     }
-    return imported
+    return { lines: imported, failed: failedMissionIds.length, failedMissionIds }
   }
 
   private mission(missionId: string): MissionBuffer {
@@ -407,6 +465,15 @@ export class LogStore implements MissionLogSink {
   private ensureDir(): void {
     this.fs.mkdirSync(this.dir, { recursive: true })
   }
+
+  /** Deletes a file this store wrote, if it is there. A failure only warns. */
+  private removeQuietly(file: string): void {
+    try {
+      if (this.fs.existsSync(file)) this.fs.unlinkSync(file)
+    } catch (err) {
+      console.warn(`[log-store] could not remove ${path.basename(file)}:`, err)
+    }
+  }
 }
 
 /**
@@ -420,14 +487,17 @@ export class LogStore implements MissionLogSink {
  */
 export function prepareLogStore(
   logs: LogStore,
-  state: Pick<StateManager, 'getHealth' | 'getState' | 'startedFresh' | 'takeLegacyLogChunks'>,
+  state: Pick<
+    StateManager,
+    'getHealth' | 'getState' | 'startedFresh' | 'takeLegacyLogChunks' | 'confirmLegacyLogsMoved'
+  >,
   options: { redact?: (text: string) => string } = {}
 ): void {
   const legacy = state.takeLegacyLogChunks()
   if (legacy.length) {
-    console.info(
-      `[log-store] moved ${logs.importLegacy(legacy, options.redact)} saved log lines out of the state file`
-    )
+    const { lines, failedMissionIds } = logs.importLegacy(legacy, options.redact)
+    console.info(`[log-store] moved ${lines} saved log lines out of the state file`)
+    state.confirmLegacyLogsMoved(failedMissionIds)
   }
   if (!state.getHealth().ok || state.startedFresh()) return
   const deployments = state.getState().deployments

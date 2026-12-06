@@ -7,6 +7,7 @@ export const IPC = {
   STATE_SUBSCRIBE: 'mechbay:state:subscribe',
   STATE_GET: 'mechbay:state:get',
   STATE_HEALTH_GET: 'mechbay:state:healthGet',
+  STATE_HEALTH_CHANGED: 'mechbay:state:healthChanged',
   DEPLOY_START: 'mechbay:deploy:start',
   DEPLOY_ABORT: 'mechbay:deploy:abort',
   LOG_STREAM: 'mechbay:log:stream',

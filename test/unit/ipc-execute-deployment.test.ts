@@ -129,6 +129,23 @@ describe('executeDeployment runtime selection', () => {
       discoveredAt: Date.now()
     }
 
+    // As in the app, the mission is saved (queued) before it launches.
+    state.updateState((s) => ({
+      ...s,
+      companions: [companion],
+      facilities: [facility],
+      deployments: [
+        {
+          id: 'deployment-1',
+          companionId: companion.id,
+          facilityId: facility.id,
+          taskPrompt: 'Refactor the module',
+          status: 'queued',
+          startedAt: Date.now()
+        }
+      ]
+    }))
+
     await executeDeployment('deployment-1', companion, facility, 'Refactor the module', {
       win: makeFakeWin(),
       state,

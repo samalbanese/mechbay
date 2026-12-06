@@ -1,4 +1,7 @@
 import { spawn as nodeSpawn, ChildProcess } from 'child_process'
+import { constants } from 'fs'
+import { access, lstat, stat } from 'fs/promises'
+import path from 'path'
 import { StringDecoder } from 'string_decoder'
 import crossSpawn from 'cross-spawn'
 import type { Runner, RunnerSpawnOptions, SpawnResult, RunnerChunk } from './types'
@@ -26,16 +29,104 @@ export interface CliRunnerDeps {
   profileArgs?: string[]
   /** Ends the child and everything it started. Defaults to killProcessTree. */
   killTree?: (child: ChildProcess) => Promise<void>
+  /** How long finding the CLI on PATH may take before the launch fails. */
+  lookupTimeoutMs?: number
 }
 
-export async function defaultWhich(cmd: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const checker = nodeSpawn(process.platform === 'win32' ? 'where.exe' : 'which', [cmd])
-    let out = ''
-    checker.stdout?.on('data', (d) => (out += d.toString()))
-    checker.on('exit', (code) => resolve(code === 0 ? out.trim().split(/\r?\n/)[0] : null))
-    checker.on('error', () => resolve(null))
-  })
+/**
+ * Finding a CLI reads each PATH folder; one on an unreachable network drive
+ * can stall for a long time. A launch fails after this instead, so a mission
+ * recalled meanwhile does not hold its mech until the lookup returns.
+ */
+export const LOOKUP_TIMEOUT_MS = 10_000
+
+function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).find((key) => key.toUpperCase() === name)
+  return key === undefined ? undefined : env[key]
+}
+
+// A Windows path without a drive or share still depends on the current drive.
+function isAbsoluteDir(file: string, platform: NodeJS.Platform): boolean {
+  const win = platform === 'win32'
+  const p = win ? path.win32 : path.posix
+  return p.isAbsolute(file) && (!win || p.parse(file).root.length > 1)
+}
+
+const unquote = (dir: string): string => dir.replace(/^"(.*)"$/, '$1')
+
+/**
+ * The child's environment with empty and relative PATH entries removed. An
+ * agent's own shims run bare names (npm's run `node`), and an entry like '.'
+ * would find those in the project folder.
+ */
+export function withAbsolutePath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const sep = platform === 'win32' ? ';' : ':'
+  const safe = { ...env }
+  for (const key of Object.keys(safe)) {
+    if (key.toUpperCase() !== 'PATH' || safe[key] === undefined) continue
+    safe[key] = safe[key]
+      .split(sep)
+      .filter((raw) => {
+        const dir = unquote(raw)
+        return dir !== '' && isAbsoluteDir(dir, platform)
+      })
+      .join(sep)
+  }
+  return safe
+}
+
+/** Resolve installed tools without searching the project's current directory. */
+export async function resolveOnPath(
+  cmd: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | null> {
+  if (!cmd) return null
+  const win = platform === 'win32'
+  const p = win ? path.win32 : path.posix
+  const exts = win
+    ? (envValue(env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+    : ['']
+  const isAbsolute = (file: string): boolean => isAbsoluteDir(file, platform)
+  const firstRunnable = async (base: string): Promise<string | null> => {
+    const candidates =
+      win && !exts.some((ext) => base.toLowerCase().endsWith(ext.toLowerCase()))
+        ? exts.map((ext) => base + ext)
+        : [base]
+    for (const file of candidates) {
+      if (await isRunnable(file)) return file
+    }
+    return null
+  }
+  const isRunnable = async (file: string): Promise<boolean> => {
+    try {
+      if (!(await stat(file)).isFile()) return false
+      if (!win) await access(file, constants.X_OK)
+      return true
+    } catch (err) {
+      // A Microsoft Store install (python, winget) puts an "app execution
+      // alias" on PATH: Windows refuses to stat it, but it launches normally,
+      // and lstat reports it as a link.
+      if (!win || (err as NodeJS.ErrnoException).code !== 'EACCES') return false
+      return lstat(file).then(
+        (link) => link.isSymbolicLink(),
+        () => false
+      )
+    }
+  }
+
+  if (isAbsolute(cmd)) return firstRunnable(cmd)
+  if (/[\\/]/.test(cmd) || (win && cmd.includes(':'))) return null
+  for (const raw of (envValue(env, 'PATH') ?? '').split(win ? ';' : ':')) {
+    const dir = unquote(raw)
+    if (!dir || !isAbsolute(dir)) continue
+    const file = await firstRunnable(p.join(dir, cmd))
+    if (file) return file
+  }
+  return null
 }
 
 export abstract class CliRunner implements Runner {
@@ -44,12 +135,14 @@ export abstract class CliRunner implements Runner {
   protected platform: NodeJS.Platform
   protected profileArgs: string[]
   protected killTree: (child: ChildProcess) => Promise<void>
+  protected lookupTimeoutMs: number
 
   constructor(deps: Partial<CliRunnerDeps> = {}) {
-    this.which = deps.which ?? defaultWhich
-    this.spawnProcess = deps.spawnProcess ?? (crossSpawn as typeof nodeSpawn)
     this.platform = deps.platform ?? process.platform
+    this.which = deps.which ?? ((cmd) => resolveOnPath(cmd, process.env, this.platform))
+    this.spawnProcess = deps.spawnProcess ?? (crossSpawn as typeof nodeSpawn)
     this.profileArgs = deps.profileArgs ?? []
+    this.lookupTimeoutMs = deps.lookupTimeoutMs ?? LOOKUP_TIMEOUT_MS
     this.killTree =
       deps.killTree ?? ((child) => killProcessTree(child, { platform: this.platform }))
   }
@@ -79,6 +172,26 @@ export abstract class CliRunner implements Runner {
   }
 
   async spawn(cwd: string, prompt: string, options?: RunnerSpawnOptions): Promise<SpawnResult> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `Finding ${this.command} on PATH took too long. A folder on PATH may be on a drive that is not responding.`
+            )
+          ),
+        this.lookupTimeoutMs
+      )
+    })
+    let file: string | null
+    try {
+      // A lookup that answers after the deadline is ignored: nothing spawns.
+      file = await Promise.race([this.which(this.command), timedOut])
+    } finally {
+      clearTimeout(timer)
+    }
+    if (file === null) throw new Error(`${this.command} was not found on PATH`)
     const spawnOptions = {
       cwd,
       shell: false,
@@ -86,13 +199,17 @@ export abstract class CliRunner implements Runner {
       // everything it started. Windows keeps the default (no extra console
       // window); taskkill /T finds the tree there.
       detached: this.platform !== 'win32',
-      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+      env: withAbsolutePath(
+        {
+          ...process.env,
+          ...options?.env,
+          // npm shims invoke bare node, which must not resolve inside the project.
+          ...(this.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+        },
+        this.platform
+      )
     }
-    const child = this.spawnProcess(
-      this.command,
-      this.buildArgs(prompt, options ?? {}),
-      spawnOptions
-    )
+    const child = this.spawnProcess(file, this.buildArgs(prompt, options ?? {}), spawnOptions)
 
     const stdinPayload = this.stdinInput(prompt)
     if (stdinPayload !== null && child.stdin) {

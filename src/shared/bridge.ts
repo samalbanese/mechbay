@@ -86,6 +86,7 @@ export interface MechbayBridge {
   getAppMode(): Promise<AppMode>
   getState(): Promise<AppState>
   getStateHealth(): Promise<StateHealth>
+  onStateHealthChange(cb: (health: StateHealth) => void): () => void
   onStateChange(cb: (state: AppState) => void): () => void
   deployStart(args: DeployStartArgs): Promise<DeployStartResult>
   /** Cancel a queued mission or recall a running one. */

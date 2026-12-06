@@ -26,8 +26,19 @@ export function StateRecoveryModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onDismiss])
 
-  const title = health.ok ? 'Started a fresh bay' : TITLES[health.reason]
-  const body = health.ok ? health.notice : health.message
+  const title = !health.ok
+    ? TITLES[health.reason]
+    : health.writeError !== undefined
+      ? "MechBay can't save right now"
+      : health.freshBay
+        ? 'Started a fresh bay'
+        : 'Upgraded your saved bay'
+  const body = !health.ok
+    ? health.message
+    : health.writeError !== undefined
+      ? // A notice from loading (an upgrade, a fresh bay) still needs saying.
+        `MechBay could not save your bay (${health.writeError}). It will keep trying. Until a save works, changes made now may be lost when MechBay closes. Close any program that may be using the file, such as a backup or sync tool, and check the disk has free space.${health.notice ? ` ${health.notice}` : ''}`
+      : health.notice
   return (
     <div style={backdropStyle}>
       <section

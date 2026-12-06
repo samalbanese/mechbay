@@ -136,7 +136,7 @@ describe('KimiRunner (Fireworks wrapper)', () => {
     })
 
     await runner.spawn('/tmp/workdir', 'Explore this project and summarize it.')
-    expect(spawnCalls).toEqual([['python', [SCRIPT, '-', '-v', '--narrate']]])
+    expect(spawnCalls).toEqual([['/fake/python', [SCRIPT, '-', '-v', '--narrate']]])
   })
 
   it('pipes the full prompt to stdin and closes it', async () => {

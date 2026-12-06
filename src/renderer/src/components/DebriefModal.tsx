@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Companion, Deployment, Facility, PatchExportTarget } from '../../../shared/types'
-import { AUTONOMY_LABELS } from '../../../shared/autonomy'
+import { AUTONOMY_LABELS, isAutonomyLevel } from '../../../shared/autonomy'
+import { ipcErrorMessage } from '../../../shared/bridge-errors'
 import { sfx } from '../audio/sfx'
 import { useCountUp } from '../motion'
 import { colors, type, fontSize } from '../theme'
@@ -94,7 +95,7 @@ export function DebriefModal(props: {
         else if (result.outcome === 'saved')
           setExportNote({ text: `Patch saved to ${result.path}`, error: false })
       } catch (err) {
-        setExportNote({ text: err instanceof Error ? err.message : String(err), error: true })
+        setExportNote({ text: ipcErrorMessage(err), error: true })
       } finally {
         setExporting(null)
       }
@@ -180,13 +181,15 @@ export function DebriefModal(props: {
             <dt style={labelStyle}>EXIT CODE</dt>
             <dd style={valueStyle}>{deployment.exitCode ?? 'N/A'}</dd>
           </div>
-          {deployment.autonomy && (
+          {deployment.autonomy !== undefined && (
             <div style={detailRowStyle}>
               <dt style={labelStyle}>AUTONOMY</dt>
               <dd style={valueStyle}>
                 {deployment.autonomy === 'unenforced'
                   ? 'Not enforced'
-                  : AUTONOMY_LABELS[deployment.autonomy]}
+                  : isAutonomyLevel(deployment.autonomy)
+                    ? AUTONOMY_LABELS[deployment.autonomy]
+                    : 'Unknown'}
               </dd>
             </div>
           )}

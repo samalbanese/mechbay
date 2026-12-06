@@ -29,7 +29,7 @@ describe('AutonomyControl', () => {
     render(<AutonomyControl runtime="claude" value="read" onChange={() => {}} />)
     expect(screen.getByText(/inside the project \(allow rules, hooks\)/)).toBeTruthy()
     expect(
-      screen.getByText('Can look through the project. The CLI blocks any change to files.')
+      screen.getByText('Can look through the project. The CLI blocks any change to project files.')
     ).toBeTruthy()
   })
 
@@ -38,4 +38,16 @@ describe('AutonomyControl', () => {
     expect(screen.getByText(/Not enforced/)).toBeTruthy()
     expect(screen.getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true)
   })
+
+  it.each(['__proto__', 'constructor', 'toString', 'admin', 42, null])(
+    'renders a damaged Autonomy value %s as Read only',
+    (value) => {
+      expect(() =>
+        render(<AutonomyControl runtime="claude" value={value as never} onChange={() => {}} />)
+      ).not.toThrow()
+      expect(screen.getByRole('radio', { name: 'Read only' }).getAttribute('aria-checked')).toBe(
+        'true'
+      )
+    }
+  )
 })

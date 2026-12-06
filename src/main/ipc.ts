@@ -429,8 +429,7 @@ export function registerIpc(opts: IpcDeps): void {
   // do with them (picker UI, facility binding, etc.). We intentionally
   // DO NOT auto-populate facilities from scan results — how scanned
   // projects map onto the 6 seeded archetype-facilities is a design
-  // decision the user needs to make. See docs/overnight-prep/
-  // 2026-04-17-project-scanner-facility-binding.md for the analysis.
+  // decision the user needs to make.
   ipcMain.handle(IPC.SCAN_PROJECTS, async (): Promise<DiscoveredProject[]> => {
     const s = state.getState()
     const results = await scanProjects(s.settings.projectsDir, s.settings.ignoredMarkers)
@@ -468,6 +467,11 @@ export function registerIpc(opts: IpcDeps): void {
       if (hasOpenMission(s.deployments, companion.id)) {
         throw new Error(
           `${companion.name} is already on a mission. Wait for it to return, or recall it first.`
+        )
+      }
+      if (opts.missions.heldMechs().has(companion.id)) {
+        throw new Error(
+          `${companion.name} is still standing down from its last mission. Try again in a few seconds.`
         )
       }
 
@@ -758,7 +762,7 @@ export function startQueuedMissions(opts: IpcDeps): void {
   }
 
   for (;;) {
-    const next = missionsToStart(state.getState())[0]
+    const next = missionsToStart(state.getState(), opts.missions.heldMechs())[0]
     if (!next) return
     const s = state.getState()
     const companion = s.companions.find((c) => c.id === next.companionId)
@@ -898,9 +902,13 @@ async function runDeployment(
   // A recalled mission is 'cancelled' (P0-11), and closing MechBay recalls
   // every mission. Checked after the waits before and during launch, since
   // a recall can land during any of them.
-  const isCancelled = (): boolean =>
-    opts.missions.closing ||
-    state.getState().deployments.find((d) => d.id === deploymentId)?.status === 'cancelled'
+  // History trimming keeps every open mission, so a mission missing from it
+  // already ended (a recall, then trimmed): treat it as recalled.
+  const isCancelled = (): boolean => {
+    if (opts.missions.closing) return true
+    const mission = state.getState().deployments.find((d) => d.id === deploymentId)
+    return mission === undefined || mission.status === 'cancelled'
+  }
   // How the mission was recalled ("by the commander", "when MechBay
   // closed"), for the mech's memory.
   const recalledAs = (): string =>
@@ -946,18 +954,29 @@ async function runDeployment(
       )
       return
     }
-    result = await runner.spawn(facility.path, fullPrompt, {
-      model: companion.model,
-      env: launchEnv,
-      autonomy: level ?? undefined
-    })
-    const started = result
-    opts.missions.set(deploymentId, { abort: () => started.abort() })
-    // Recalled while the agent was starting: stop it now that it exists.
-    if (isCancelled()) {
-      void started.abort().catch((err) => {
-        console.error(`[ipc] abort failed for recalled mission ${deploymentId}:`, err)
+    // The mech stays held from here until its agent exists (and, if it was
+    // recalled meanwhile, until that agent has stopped).
+    opts.missions.beginLaunch(deploymentId, companion.id)
+    try {
+      result = await runner.spawn(facility.path, fullPrompt, {
+        model: companion.model,
+        env: launchEnv,
+        autonomy: level ?? undefined
       })
+      const started = result
+      opts.missions.set(deploymentId, { abort: () => started.abort() })
+      // Recalled while the agent was starting: stop it now that it exists.
+      if (isCancelled()) {
+        void opts.missions
+          .get(deploymentId)!
+          .abort()
+          .finally(() => startQueuedMissions(opts))
+          .catch((err) => {
+            console.error(`[ipc] restarting the queue after recalling ${deploymentId} failed:`, err)
+          })
+      }
+    } finally {
+      opts.missions.endLaunch(deploymentId)
     }
     const parser = new NarrationParser()
 
@@ -1023,7 +1042,29 @@ async function runDeployment(
   }
 
   const finalStatus: DeploymentStatus = exitCode === 0 ? 'completed' : 'failed'
-  const diff = await computeDiffSummary(facility.path, baselineSha)
+  // The mech remembers each mission once. Closing MechBay gives the optional
+  // diff below no time to finish, so a quit records the memory first.
+  let remembered = false
+  const remember = (outcome: string): void => {
+    if (remembered) return
+    remembered = true
+    recordMemory(companion, facility, taskPrompt, outcome, secretValues)
+  }
+  if (opts.missions.closing) remember(recalledAs())
+  // Closing can also begin while the diff runs. A recall by the commander
+  // came first, so it is what the mech remembers.
+  const offClose = opts.missions.onClose(() => {
+    const recalled =
+      state.getState().deployments.find((d) => d.id === deploymentId)?.status === 'cancelled'
+    const ended = exitCode === 0 ? 'Completed.' : `Failed. Exit ${exitCode}.`
+    remember(recalled ? recalledAs() : `${ended} MechBay closed before its changes were counted.`)
+  })
+  let diff: Awaited<ReturnType<typeof computeDiffSummary>>
+  try {
+    diff = await computeDiffSummary(facility.path, baselineSha)
+  } finally {
+    offClose()
+  }
   const diffFields = diff
     ? {
         diffStats: {
@@ -1066,13 +1107,7 @@ async function runDeployment(
     ...(denials.length ? { permissionDenials: denials } : {})
   })
 
-  recordMemory(
-    companion,
-    facility,
-    taskPrompt,
-    isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome,
-    secretValues
-  )
+  remember(isCancelled() ? `${recalledAs()} ${diffNote}`.trim() : outcome)
 }
 
 /**

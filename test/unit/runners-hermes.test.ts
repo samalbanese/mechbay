@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'events'
 import { Readable } from 'stream'
 import { HermesRunner, tokenizeHermesCommand } from '../../src/main/runners/hermes'
+import { withAbsolutePath } from '../../src/main/runners/base'
 
 interface FakeStdin {
   write: ReturnType<typeof vi.fn>
@@ -85,9 +86,17 @@ describe('HermesRunner (bring-your-own agent)', () => {
 
     expect(spawnCalls).toEqual([
       [
-        'custom-agent',
+        '/fake/custom-agent',
         ['--message', prompt, `--repeat=${prompt}:${prompt}`],
-        { cwd: '/facility/path', shell: false, detached: process.platform !== 'win32' }
+        {
+          cwd: '/facility/path',
+          shell: false,
+          detached: process.platform !== 'win32',
+          env: withAbsolutePath({
+            ...process.env,
+            ...(process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+          })
+        }
       ]
     ])
     expect(child.stdin.write).not.toHaveBeenCalled()
@@ -132,7 +141,7 @@ describe('HermesRunner (bring-your-own agent)', () => {
       await runner.spawn('/facility/path', 'do the thing', { model: 'my-custom-model' })
 
       expect(spawnCalls).toEqual([
-        ['custom-agent', ['--message', 'do the thing', '--model', 'my-custom-model']]
+        ['/fake/custom-agent', ['--message', 'do the thing', '--model', 'my-custom-model']]
       ])
     })
 
@@ -150,7 +159,7 @@ describe('HermesRunner (bring-your-own agent)', () => {
 
       await runner.spawn('/facility/path', 'do the thing')
 
-      expect(spawnCalls).toEqual([['custom-agent', ['--message', 'do the thing', '--model']]])
+      expect(spawnCalls).toEqual([['/fake/custom-agent', ['--message', 'do the thing', '--model']]])
     })
 
     it('ignores a model override silently when the command has no {MODEL} placeholder', async () => {
@@ -167,7 +176,7 @@ describe('HermesRunner (bring-your-own agent)', () => {
 
       await runner.spawn('/facility/path', 'do the thing', { model: 'unused-model' })
 
-      expect(spawnCalls).toEqual([['custom-agent', ['--message', 'do the thing']]])
+      expect(spawnCalls).toEqual([['/fake/custom-agent', ['--message', 'do the thing']]])
     })
 
     it('a token that is only {MODEL} disappears entirely when unset (no stray empty arg)', async () => {
@@ -184,7 +193,7 @@ describe('HermesRunner (bring-your-own agent)', () => {
 
       await runner.spawn('/facility/path', 'do the thing')
 
-      expect(spawnCalls).toEqual([['custom-agent', ['--message', 'do the thing']]])
+      expect(spawnCalls).toEqual([['/fake/custom-agent', ['--message', 'do the thing']]])
     })
   })
 })

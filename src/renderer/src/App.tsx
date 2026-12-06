@@ -4,6 +4,7 @@ import type { AppState, Deployment, StateHealth } from '../../shared/types'
 import { ipcErrorMessage } from '../../shared/bridge-errors'
 import { isOpen } from '../../shared/mission-queue'
 import { BayScene } from './game/BayScene'
+import { gameSizeFor } from './game/render-resolution'
 import { bus } from './bus'
 import { DeployModal } from './components/DeployModal'
 import { CrashRecoveryModal } from './components/CrashRecoveryModal'
@@ -45,7 +46,12 @@ function App(): React.JSX.Element {
   } | null>(null)
   const [recoveryZombies, setRecoveryZombies] = useState<Deployment[] | null>(null)
   const [stateHealth, setStateHealth] = useState<StateHealth | null>(null)
+  // The loading notice (an upgrade, a fresh bay, a read-only bay) and the
+  // save-failure warning are acknowledged separately: a save that recovers
+  // must not hide a notice nobody has read. The warning opens at most once
+  // per launch; the NOT SAVING chip covers any later failure.
   const [stateNoticeDismissed, setStateNoticeDismissed] = useState(false)
+  const [writeWarning, setWriteWarning] = useState<'unseen' | 'showing' | 'done'>('unseen')
   const [browsingFacilityId, setBrowsingFacilityId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<SidebarTab>('operations')
   const [demo, setDemo] = useState(false)
@@ -57,7 +63,11 @@ function App(): React.JSX.Element {
   const [debriefQueue, setDebriefQueue] = useState<string[]>([])
   const [bootDone, setBootDone] = useState(false)
   const handleBootDone = useCallback(() => setBootDone(true), [])
-  const dismissStateNotice = useCallback(() => setStateNoticeDismissed(true), [])
+  const dismissStateNotice = useCallback(() => {
+    // The save warning also shows the loading notice, so OK covers both.
+    setWriteWarning((w) => (w === 'showing' ? 'done' : w))
+    setStateNoticeDismissed(true)
+  }, [])
   const missionLogs = useMissionLogs(state?.deployments ?? [])
   // Flips as the splash starts fading, so the HUD's staggered reveal overlaps it.
   const [bootRevealed, setBootRevealed] = useState(false)
@@ -71,6 +81,20 @@ function App(): React.JSX.Element {
 
   // Subscribe to IPC state (logs arrive through useMissionLogs)
   useEffect(() => {
+    let active = true
+    let healthChanged = false
+    const receiveHealth = (health: StateHealth): void => {
+      if (!active) return
+      setStateHealth(health)
+      const failing = health.ok && health.writeError !== undefined
+      setWriteWarning((w) =>
+        w === 'unseen' && failing ? 'showing' : w === 'showing' && !failing ? 'done' : w
+      )
+    }
+    const offHealth = window.mechbay.onStateHealthChange((health) => {
+      healthChanged = true
+      receiveHealth(health)
+    })
     window.mechbay
       .getState()
       .then((initialState) => {
@@ -82,7 +106,9 @@ function App(): React.JSX.Element {
       .catch((e) => setError(ipcErrorMessage(e)))
     void window.mechbay
       .getStateHealth()
-      .then(setStateHealth)
+      .then((health) => {
+        if (!healthChanged) receiveHealth(health)
+      })
       .catch((e) => console.error('[app] getStateHealth failed:', e))
     void window.mechbay
       .getAppMode()
@@ -119,7 +145,9 @@ function App(): React.JSX.Element {
     })
     const offRecovery = window.mechbay.onRecoveryZombies((zombies) => setRecoveryZombies(zombies))
     return () => {
+      active = false
       offState()
+      offHealth()
       offRecovery()
     }
   }, [])
@@ -134,18 +162,14 @@ function App(): React.JSX.Element {
     // Render the canvas at the window's true device-pixel resolution instead
     // of a fixed 1100×640 raster. On a maximized 4K window that fixed raster
     // was being CSS-upscaled ~3× by Scale.FIT, turning text and sprites to
-    // mush. We create the game at (base × renderScale) where renderScale
-    // covers the displayed width at full device DPR; BayScene scales the
-    // camera zoom by the same factor so the framing is unchanged, just sharp.
-    const BASE_W = 1100
-    const BASE_H = 640
-    const computeRenderScale = (): number => {
-      const dpr = window.devicePixelRatio || 1
-      const cssW = parent.clientWidth || window.innerWidth
-      // Cap at 4× so an enormous display can't blow up the GPU backing store.
-      return Math.min(Math.max((cssW * dpr) / BASE_W, 1), 4)
-    }
-    const initialScale = computeRenderScale()
+    // mush. The game also takes the panel's own aspect ratio, so Scale.FIT
+    // fills the panel: a 1100:640 canvas was letterboxed inside the wide
+    // panel, and zooming in cut the deck off at the canvas edges. BayScene
+    // derives its camera zoom from the game size (render-resolution.ts), so
+    // the framing is unchanged, just sharp.
+    const computeGameSize = (): { width: number; height: number } =>
+      gameSizeFor(parent.clientWidth, parent.clientHeight, window.devicePixelRatio)
+    const initialSize = computeGameSize()
 
     gameRef.current = new Phaser.Game({
       type: Phaser.AUTO,
@@ -158,8 +182,8 @@ function App(): React.JSX.Element {
       scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: Math.round(BASE_W * initialScale),
-        height: Math.round(BASE_H * initialScale)
+        width: initialSize.width,
+        height: initialSize.height
       }
     })
 
@@ -173,9 +197,9 @@ function App(): React.JSX.Element {
       resizeRaf = requestAnimationFrame(() => {
         const game = gameRef.current
         if (!game) return
-        const scale = computeRenderScale()
+        const size = computeGameSize()
         game.scale.setParentSize(parent.clientWidth, parent.clientHeight)
-        game.scale.setGameSize(Math.round(BASE_W * scale), Math.round(BASE_H * scale))
+        game.scale.setGameSize(size.width, size.height)
       })
     })
     resizeObserver.observe(parent)
@@ -351,11 +375,19 @@ function App(): React.JSX.Element {
   const debriefFacility = state?.facilities.find(
     (facility) => facility.id === debriefDeployment?.facilityId
   )
-  // Shown once per launch; the NOT SAVING chip stays after it is dismissed.
-  const showStateNotice =
+  const showWriteWarning =
+    writeWarning === 'showing' && stateHealth?.ok === true && stateHealth.writeError !== undefined
+  const unreadNotice =
     !stateNoticeDismissed &&
     stateHealth !== null &&
     (!stateHealth.ok || Boolean(stateHealth.notice))
+  const showStateNotice = showWriteWarning || unreadNotice
+  // Without the warning open, the dialog is about the notice alone.
+  let noticeHealth = stateHealth
+  if (stateHealth?.ok && !showWriteWarning && stateHealth.writeError !== undefined) {
+    const { writeError: _writeError, ...notice } = stateHealth
+    noticeHealth = notice
+  }
   const otherModalOpen = Boolean(
     pendingDeploy ||
     bulkImportOpen ||
@@ -377,7 +409,9 @@ function App(): React.JSX.Element {
       <HudHeader
         state={state}
         demo={demo}
-        notSaving={stateHealth?.ok === false}
+        notSaving={
+          stateHealth !== null && (!stateHealth.ok || stateHealth.writeError !== undefined)
+        }
         onBulkImportClick={() => setBulkImportOpen(true)}
         onSettingsClick={() => setSettingsOpen(true)}
       />
@@ -405,7 +439,7 @@ function App(): React.JSX.Element {
                 style={{
                   pointerEvents: 'auto',
                   marginLeft: 12,
-                  background: 'transparent',
+                  background: '#10150dcc',
                   color: '#9ea991',
                   border: '1px solid #404b36',
                   padding: '2px 7px',
@@ -595,8 +629,8 @@ function App(): React.JSX.Element {
         <CrashRecoveryModal zombies={recoveryZombies} onDismiss={() => setRecoveryZombies(null)} />
       )}
 
-      {stateHealth && showStateNotice && (
-        <StateRecoveryModal health={stateHealth} onDismiss={dismissStateNotice} />
+      {noticeHealth && showStateNotice && (
+        <StateRecoveryModal health={noticeHealth} onDismiss={dismissStateNotice} />
       )}
 
       {bulkImportOpen && <BulkImportModal onClose={() => setBulkImportOpen(false)} />}

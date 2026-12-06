@@ -10,6 +10,7 @@ import { RUNTIME_ENV, RUNTIME_OPTIONS } from '../runtime-options'
 import { sfx } from '../audio/sfx'
 import { colors, type, fontSize } from '../theme'
 import { AutonomyControl } from './AutonomyControl'
+import { RuntimeRaiseConfirm } from './RuntimeRaiseConfirm'
 
 interface SettingsModalProps {
   companions: Companion[]
@@ -438,7 +439,7 @@ function MechSettingsRow({
       setKeyValue('')
       await refreshStatus()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(ipcErrorMessage(err))
     } finally {
       setPending(null)
     }
@@ -514,32 +515,13 @@ function MechSettingsRow({
         {confirmRaise && (
           <div style={fieldStyle}>
             <span />
-            <div role="alert" aria-label="Confirm runtime switch" style={confirmStyle}>
-              <p style={confirmTextStyle}>
-                {confirmRaise === 'unenforced'
-                  ? `${runtimeLabel} controls its own permissions, so MechBay cannot limit what this mech does.`
-                  : `On ${runtimeLabel}, this mech runs at Full: it can change files and run any command without asking.`}{' '}
-                Missions already waiting in the queue will run this way too.
-              </p>
-              <span style={inlineControlStyle}>
-                <button
-                  type="button"
-                  style={dangerActionStyle}
-                  disabled={pending !== null}
-                  onClick={() => void applyRuntime(confirmRaise)}
-                >
-                  SWITCH ANYWAY
-                </button>
-                <button
-                  type="button"
-                  style={clearButtonStyle}
-                  disabled={pending !== null}
-                  onClick={() => setConfirmRaise(null)}
-                >
-                  CANCEL
-                </button>
-              </span>
-            </div>
+            <RuntimeRaiseConfirm
+              raised={confirmRaise}
+              runtimeLabel={runtimeLabel}
+              pending={pending !== null}
+              onConfirm={() => void applyRuntime(confirmRaise)}
+              onCancel={() => setConfirmRaise(null)}
+            />
           </div>
         )}
 
@@ -721,25 +703,6 @@ const loginNoteStyle: React.CSSProperties = {
   color: colors.textSecondary,
   fontSize: fontSize.small,
   padding: '6px 0'
-}
-const confirmStyle: React.CSSProperties = {
-  display: 'grid',
-  gap: 8,
-  padding: '8px 10px',
-  border: `1px solid ${colors.statusFailedLight}`,
-  background: 'rgba(255, 107, 107, 0.08)'
-}
-const confirmTextStyle: React.CSSProperties = {
-  margin: 0,
-  color: colors.textPrimary,
-  fontSize: fontSize.small,
-  lineHeight: 1.5
-}
-const dangerActionStyle: React.CSSProperties = {
-  ...actionButtonStyle,
-  background: 'transparent',
-  borderColor: colors.statusFailedLight,
-  color: colors.statusFailedLight
 }
 const errorStyle: React.CSSProperties = {
   gridColumn: 2,
