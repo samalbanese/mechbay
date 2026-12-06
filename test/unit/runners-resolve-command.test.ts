@@ -192,7 +192,10 @@ describe('resolved CLI launch', () => {
         cwd: 'C:\\project',
         shell: false,
         detached: false,
-        env: { ...process.env, MECHBAY_TEST: 'kept', NoDefaultCurrentDirectoryInExePath: '1' }
+        env: withAbsolutePath(
+          { ...process.env, MECHBAY_TEST: 'kept', NoDefaultCurrentDirectoryInExePath: '1' },
+          'win32'
+        )
       }
     )
   })

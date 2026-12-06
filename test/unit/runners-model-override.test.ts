@@ -5,6 +5,7 @@ import { ClaudeRunner } from '../../src/main/runners/claude'
 import { CodexRunner } from '../../src/main/runners/codex'
 import { GeminiRunner } from '../../src/main/runners/gemini'
 import { KimiRunner } from '../../src/main/runners/kimi'
+import { withAbsolutePath } from '../../src/main/runners/base'
 
 /**
  * Model pass-through: RunnerSpawnOptions.model threads through spawn() into
@@ -260,9 +261,10 @@ describe('CliRunner environment pass-through', () => {
       cwd: '/tmp',
       shell: false,
       detached: process.platform !== 'win32',
-      ...(process.platform === 'win32'
-        ? { env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }
-        : {})
+      env: withAbsolutePath({
+        ...process.env,
+        ...(process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+      })
     })
   })
 })

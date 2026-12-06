@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'events'
 import { Readable } from 'stream'
 import { HermesRunner, tokenizeHermesCommand } from '../../src/main/runners/hermes'
+import { withAbsolutePath } from '../../src/main/runners/base'
 
 interface FakeStdin {
   write: ReturnType<typeof vi.fn>
@@ -91,9 +92,10 @@ describe('HermesRunner (bring-your-own agent)', () => {
           cwd: '/facility/path',
           shell: false,
           detached: process.platform !== 'win32',
-          ...(process.platform === 'win32'
-            ? { env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }
-            : {})
+          env: withAbsolutePath({
+            ...process.env,
+            ...(process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+          })
         }
       ]
     ])

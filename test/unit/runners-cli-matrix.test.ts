@@ -6,6 +6,7 @@ import { ClaudeRunner } from '../../src/main/runners/claude'
 import { CodexRunner } from '../../src/main/runners/codex'
 import { GeminiRunner } from '../../src/main/runners/gemini'
 import { HermesRunner } from '../../src/main/runners/hermes'
+import { withAbsolutePath } from '../../src/main/runners/base'
 
 /**
  * Every CLI-backed runner shares one spawn implementation (CliRunner
@@ -168,9 +169,10 @@ describe('CliRunner spawn safety', () => {
         cwd: '/tmp/project',
         shell: false,
         detached: process.platform !== 'win32',
-        ...(process.platform === 'win32'
-          ? { env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }
-          : {})
+        env: withAbsolutePath({
+          ...process.env,
+          ...(process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+        })
       }
     )
   })
