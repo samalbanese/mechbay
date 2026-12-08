@@ -1111,7 +1111,7 @@ export class BayScene extends Phaser.Scene {
         sprite.setAlpha(0.45)
         const s = isoToScreen(companion.homeTile)
         const label = this.add
-          .text(s.x, s.y + 16, '⚠ NOT DEPLOYABLE', {
+          .text(s.x, s.y + 16, 'NOT DEPLOYABLE', {
             fontSize: '21px',
             color: '#ff4444',
             fontFamily: type.mono,

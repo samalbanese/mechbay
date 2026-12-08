@@ -145,8 +145,8 @@ describe('DebriefModal patch export', () => {
 
   it('offers no export when the mission changed no files', () => {
     renderDebrief('Completed.')
-    expect(screen.queryByRole('button', { name: 'COPY PATCH' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'SAVE PATCH…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copy patch' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save patch…' })).toBeNull()
   })
 
   it('copies the mission patch and reports it', async () => {
@@ -155,7 +155,7 @@ describe('DebriefModal patch export', () => {
     renderWithFiles()
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'COPY PATCH' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Copy patch' }))
     })
 
     expect(patchExport).toHaveBeenCalledWith('dep-4', 'clipboard')
@@ -172,7 +172,7 @@ describe('DebriefModal patch export', () => {
     renderWithFiles()
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'SAVE PATCH…' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save patch…' }))
     })
     expect(patchExport).toHaveBeenCalledWith('dep-4', 'file')
     expect(screen.getByText('Patch saved to /tmp/mission.patch').getAttribute('role')).toBe(
@@ -180,7 +180,7 @@ describe('DebriefModal patch export', () => {
     )
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'SAVE PATCH…' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save patch…' }))
     })
     expect(screen.getByRole('alert').textContent).toBe('Facility is missing or unlinked')
   })

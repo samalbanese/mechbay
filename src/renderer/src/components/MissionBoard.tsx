@@ -50,8 +50,8 @@ export function MissionBoard({
     <div className="operations-scroll">
       <section className="dispatch-panel">
         <div className="section-caption">
-          <span>01 / MISSION BRIEF</span>
-          <span className="signal-text">{demo ? 'SIMULATION' : 'LOCAL RUNTIMES'}</span>
+          <span>Mission brief</span>
+          {demo && <span className="signal-text">Simulation</span>}
         </div>
         <h2>{demo ? 'Take command.' : 'Your next move.'}</h2>
         <p className="dispatch-intro">
@@ -60,7 +60,7 @@ export function MissionBoard({
             : 'Choose your crew and a project. Give the mission a clear objective.'}
         </p>
         <label className="field-label" htmlFor="dispatch-mech">
-          ASSIGNED MECH
+          Assigned mech
         </label>
         <select
           id="dispatch-mech"
@@ -74,7 +74,7 @@ export function MissionBoard({
           ))}
         </select>
         <label className="field-label" htmlFor="dispatch-target">
-          PROJECT FACILITY
+          Project facility
         </label>
         <select
           id="dispatch-target"
@@ -110,10 +110,10 @@ export function MissionBoard({
       </section>
       <section className="mission-section" aria-label="Mission history">
         <div className="section-caption">
-          <span>02 / SORTIE BOARD</span>
+          <span>Sortie board</span>
           <span>
             {state.deployments.length.toString().padStart(2, '0')}{' '}
-            {noun(state.deployments.length, 'MISSION')}
+            {noun(state.deployments.length, 'mission')}
           </span>
         </div>
         {missions.length === 0 ? (
@@ -173,8 +173,8 @@ export function MissionBoard({
       </section>
       <section className="facility-section" aria-label="Project facilities">
         <div className="section-caption">
-          <span>03 / PROJECT FACILITIES</span>
-          <span>{linked.length} LINKED</span>
+          <span>Project facilities</span>
+          <span>{linked.length} linked</span>
         </div>
         {state.facilities.map((f, index) => (
           <button className="facility-row" key={f.id} onClick={() => onFacility(f.id)}>

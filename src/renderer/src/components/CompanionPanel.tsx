@@ -109,7 +109,7 @@ export function CompanionPanel({
     <div style={panelStyle}>
       {/* Header */}
       <div style={headerStyle}>
-        <div style={selectedLabelStyle}>SELECTED</div>
+        <div style={selectedLabelStyle}>Selected</div>
         <div style={nameStyle}>{companion.name}</div>
         <div style={metaStyle}>
           {companion.mechClass.toUpperCase()} · {companion.family}
@@ -121,15 +121,10 @@ export function CompanionPanel({
 
       {/* CLI Availability Badge */}
       <div style={badgeRowStyle}>
-        {companion.cliAvailable ? (
-          <div style={availableBadgeStyle}>
-            <span style={availableDotStyle} />
-            <span>AVAILABLE</span>
-          </div>
-        ) : (
+        {!companion.cliAvailable && (
           <div style={unavailableBadgeStyle}>
-            <span style={unavailableIconStyle}>⚠</span>
-            <span>NOT DEPLOYABLE</span>
+            <span style={unavailableDotStyle} />
+            <span>Not deployable</span>
           </div>
         )}
         {supportNote && (
@@ -143,7 +138,7 @@ export function CompanionPanel({
       {mission && (
         <div style={currentMissionStyle} aria-label="Current mission">
           <div style={currentMissionLabelStyle}>
-            ON MISSION · {missionStatusLabel(mission, deployments).toUpperCase()}
+            On mission: {missionStatusLabel(mission, deployments)}
           </div>
           <RecallButton deployment={mission} />
         </div>
@@ -161,7 +156,7 @@ export function CompanionPanel({
       {/* Deployment History */}
       {history.length > 0 && (
         <div style={historySectionStyle}>
-          <div style={historyHeaderStyle}>RECENT DEPLOYMENTS</div>
+          <div style={historyHeaderStyle}>Recent deployments</div>
           <div style={historyListStyle}>
             {history.map((item) => (
               <DeploymentHistoryRow key={item.id} item={item} />
@@ -220,7 +215,7 @@ function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Elem
 
   return (
     <div style={runtimeSectionStyle}>
-      <div style={runtimeHeaderStyle}>RUNTIME</div>
+      <div style={runtimeHeaderStyle}>Runtime</div>
       <select
         aria-label="Agent runtime"
         style={runtimeSelectStyle}
@@ -231,7 +226,7 @@ function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Elem
         {RUNTIME_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
-            {opt.value === companion.family ? ' · DEFAULT' : ''}
+            {opt.value === companion.family ? ' (default)' : ''}
           </option>
         ))}
       </select>
@@ -249,11 +244,11 @@ function RuntimeSection({ companion }: { companion: Companion }): React.JSX.Elem
         disabled={pending}
         onClick={() => void handleApply()}
       >
-        {pending ? 'APPLYING…' : 'APPLY'}
+        {pending ? 'Applying…' : 'Apply'}
       </button>
       {error && <div style={runtimeErrorStyle}>{error}</div>}
       <div style={runtimeHintStyle}>
-        Configure encrypted API keys and runtime defaults from MECH SETTINGS.
+        Configure encrypted API keys and runtime defaults in Settings.
       </div>
     </div>
   )
@@ -267,7 +262,7 @@ function ServiceRecordSection({
   const { rank } = record
   return (
     <div style={serviceRecordSectionStyle}>
-      <div style={historyHeaderStyle}>SERVICE RECORD</div>
+      <div style={historyHeaderStyle}>Service record</div>
       <div style={rankRowStyle}>
         <span style={rankTitleStyle}>{rank.title}</span>
         {rank.nextTitle && (
@@ -292,16 +287,16 @@ function ServiceRecordSection({
       </div>
       <div style={serviceStatGridStyle}>
         <ServiceStat
-          label="SORTIES"
+          label="Sorties"
           value={record.sorties === 0 ? 'None yet' : String(record.sorties)}
         />
         <ServiceStat
-          label="SUCCESS RATE"
+          label="Success rate"
           value={record.successRate === null ? '·' : `${Math.round(record.successRate * 100)}%`}
         />
-        <ServiceStat label="LINES CHANGED" value={record.linesChanged.toLocaleString()} />
-        <ServiceStat label="FILES TOUCHED" value={record.filesTouched.toLocaleString()} />
-        <ServiceStat label="TIME IN FIELD" value={formatDuration(record.timeInFieldMs)} />
+        <ServiceStat label="Lines changed" value={record.linesChanged.toLocaleString()} />
+        <ServiceStat label="Files touched" value={record.filesTouched.toLocaleString()} />
+        <ServiceStat label="Time in field" value={formatDuration(record.timeInFieldMs)} />
       </div>
       <div style={serviceFootnoteStyle}>Reflects the last 200 missions only.</div>
     </div>
@@ -401,7 +396,6 @@ const headerStyle: React.CSSProperties = {
 const selectedLabelStyle: React.CSSProperties = {
   color: colors.amber,
   fontSize: fontSize.small,
-  letterSpacing: type.labelTracking,
   marginBottom: 4
 }
 
@@ -414,27 +408,11 @@ const nameStyle: React.CSSProperties = {
 
 const metaStyle: React.CSSProperties = {
   fontSize: fontSize.small,
-  color: colors.textSecondary,
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em'
+  color: colors.textSecondary
 }
 
 const badgeRowStyle: React.CSSProperties = {
   marginBottom: 8
-}
-
-const availableBadgeStyle: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  background: 'rgba(77, 175, 80, 0.15)',
-  border: `1px solid ${colors.statusWorking}`,
-  color: colors.statusWorking,
-  padding: '4px 10px',
-  borderRadius: 12,
-  fontSize: fontSize.small,
-  fontWeight: 'bold',
-  letterSpacing: '0.05em'
 }
 
 const availableDotStyle: React.CSSProperties = {
@@ -454,12 +432,12 @@ const unavailableBadgeStyle: React.CSSProperties = {
   padding: '4px 10px',
   borderRadius: 12,
   fontSize: fontSize.small,
-  fontWeight: 'bold',
-  letterSpacing: '0.05em'
+  fontWeight: 'bold'
 }
 
-const unavailableIconStyle: React.CSSProperties = {
-  fontSize: fontSize.small
+const unavailableDotStyle: React.CSSProperties = {
+  ...availableDotStyle,
+  background: colors.statusFailed
 }
 
 const currentMissionStyle: React.CSSProperties = {
@@ -469,7 +447,6 @@ const currentMissionStyle: React.CSSProperties = {
 const currentMissionLabelStyle: React.CSSProperties = {
   fontSize: fontSize.small,
   fontWeight: 'bold',
-  letterSpacing: '0.08em',
   color: colors.textSecondary,
   marginBottom: 6
 }
@@ -477,7 +454,6 @@ const currentMissionLabelStyle: React.CSSProperties = {
 const supportNoteStyle: React.CSSProperties = {
   marginTop: 6,
   fontSize: fontSize.small,
-  letterSpacing: '0.04em',
   color: colors.textSecondary
 }
 
@@ -496,7 +472,6 @@ const historySectionStyle: React.CSSProperties = {
 const historyHeaderStyle: React.CSSProperties = {
   fontSize: fontSize.small,
   color: colors.textMuted,
-  letterSpacing: type.labelTracking,
   marginBottom: 8
 }
 
@@ -551,9 +526,7 @@ const runtimeSectionStyle: React.CSSProperties = {
 
 const runtimeHeaderStyle: React.CSSProperties = {
   fontSize: fontSize.small,
-  color: colors.amber,
-  letterSpacing: type.labelTracking,
-  textTransform: 'uppercase'
+  color: colors.amber
 }
 
 const runtimeSelectStyle: React.CSSProperties = {
@@ -580,8 +553,6 @@ const applyButtonStyle: React.CSSProperties = {
   color: colors.amber,
   fontSize: fontSize.small,
   fontWeight: 'bold',
-  letterSpacing: '0.05em',
-  textTransform: 'uppercase',
   padding: '6px 10px',
   cursor: 'pointer'
 }
@@ -620,9 +591,7 @@ const rankRowStyle: React.CSSProperties = {
 const rankTitleStyle: React.CSSProperties = {
   color: colors.amber,
   fontSize: 13,
-  fontWeight: 'bold',
-  letterSpacing: '0.04em',
-  textTransform: 'uppercase'
+  fontWeight: 'bold'
 }
 
 const rankNextStyle: React.CSSProperties = {
@@ -658,8 +627,7 @@ const serviceStatStyle: React.CSSProperties = {
 
 const serviceStatLabelStyle: React.CSSProperties = {
   fontSize: fontSize.label,
-  color: colors.textMuted,
-  letterSpacing: type.labelTracking
+  color: colors.textMuted
 }
 
 const serviceStatValueStyle: React.CSSProperties = {

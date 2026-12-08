@@ -132,7 +132,7 @@ export function JournalTab({ companionId }: JournalTabProps): React.JSX.Element 
 
       {isLoading && <div style={loadingStyle}>Loading...</div>}
 
-      {error && <div style={errorStyle}>⚠ {error}</div>}
+      {error && <div style={errorStyle}>{error}</div>}
 
       {/* SOUL sub-tab */}
       {activeSubTab === 'soul' && (

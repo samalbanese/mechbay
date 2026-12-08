@@ -105,20 +105,25 @@ export function HudHeader({
         </div>
       </div>
       <div className="command-state">
-        <span className="status-dot" />
-        <span>{demo ? 'SIMULATION ONLINE' : 'LOCAL COMMAND ONLINE'}</span>
+        {/* Status words appear only for an exception; the normal local bay shows none. */}
+        {demo && (
+          <>
+            <span className="status-dot" />
+            <span>SIMULATION</span>
+            <span className="header-separator">/</span>
+          </>
+        )}
         {notSaving && (
           <>
-            <span className="header-separator">/</span>
             <span
               className="not-saving"
               title="The saved bay is read-only this session. Changes are not saved."
             >
               NOT SAVING
             </span>
+            <span className="header-separator">/</span>
           </>
         )}
-        <span className="header-separator">/</span>
         <LanceGauge state={state} />
         <span className="header-separator">/</span>
         <span className="link-indicator" title="Blinks when the bay receives a state update">
@@ -141,7 +146,7 @@ export function HudHeader({
           + Import projects
         </button>
         <button className="secondary-action settings-action" onClick={onSettingsClick}>
-          <span aria-hidden="true">⚙</span> Settings
+          Settings
         </button>
       </nav>
     </header>

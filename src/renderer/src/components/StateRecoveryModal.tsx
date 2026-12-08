@@ -37,7 +37,6 @@ export function StateRecoveryModal({
         aria-describedby="state-recovery-body"
         style={{ ...panelStyle, borderColor: health.ok ? colors.orange : colors.statusFailedDark }}
       >
-        <div style={eyebrowStyle}>SAVED BAY</div>
         <h2 id="state-recovery-title" style={titleStyle}>
           {title}
         </h2>
@@ -77,13 +76,8 @@ const panelStyle: React.CSSProperties = {
   fontFamily: type.mono,
   color: colors.textPrimary
 }
-const eyebrowStyle: React.CSSProperties = {
-  color: colors.orange,
-  fontSize: fontSize.small,
-  letterSpacing: '0.16em'
-}
 const titleStyle: React.CSSProperties = {
-  margin: '8px 0 12px',
+  margin: '0 0 12px',
   fontSize: 22,
   color: colors.textPrimary
 }

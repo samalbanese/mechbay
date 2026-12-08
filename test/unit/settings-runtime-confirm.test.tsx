@@ -50,8 +50,8 @@ function renderSettings(): void {
 }
 
 function pickRuntime(value: string): void {
-  fireEvent.change(screen.getByDisplayValue('CLAUDE CODE'), { target: { value } })
-  fireEvent.click(screen.getByText('APPLY'))
+  fireEvent.change(screen.getByDisplayValue('Claude Code'), { target: { value } })
+  fireEvent.click(screen.getByText('Apply'))
 }
 
 describe('Mech Settings runtime switch', () => {
@@ -60,10 +60,10 @@ describe('Mech Settings runtime switch', () => {
     pickRuntime('gemini')
 
     const alert = screen.getByRole('alert', { name: 'Confirm runtime switch' })
-    expect(alert.textContent).toContain('On GEMINI CLI, this mech runs at Full')
+    expect(alert.textContent).toContain('On Gemini CLI, this mech runs at Full')
     expect(configureCompanion).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'SWITCH ANYWAY' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Switch anyway' }))
     await waitFor(() =>
       expect(configureCompanion).toHaveBeenCalledWith({
         companionId: 'atlas',
@@ -81,7 +81,7 @@ describe('Mech Settings runtime switch', () => {
       'MechBay cannot limit what this mech does'
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(configureCompanion).not.toHaveBeenCalled()
   })

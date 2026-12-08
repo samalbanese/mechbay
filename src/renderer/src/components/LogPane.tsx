@@ -161,7 +161,6 @@ export function LogPane({ logs, deployments = [], openMissions }: LogPaneProps):
     const empty = (
       <div style={emptyStateStyle}>
         <div style={emptyStateTextStyle}>
-          <div className="eyebrow">MISSION CHANNEL / STANDING BY</div>
           <h2 className="dialog-heading" style={{ fontSize: 30, margin: '14px 0' }}>
             Every move, in view.
           </h2>

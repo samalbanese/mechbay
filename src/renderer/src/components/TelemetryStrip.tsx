@@ -61,10 +61,10 @@ export function TelemetryStrip({
 }): React.JSX.Element {
   return (
     <div className="telemetry-strip" aria-label="Fleet telemetry">
-      <TelemetryStat value={telemetry?.ready ?? 0} label="READY" />
-      <TelemetryStat value={telemetry?.active ?? 0} label="ACTIVE" amber />
-      <TelemetryStat value={telemetry?.completed ?? 0} label="COMPLETE" />
-      <TelemetryStat value={telemetry?.queued ?? 0} label="QUEUED" />
+      <TelemetryStat value={telemetry?.ready ?? 0} label="Ready" />
+      <TelemetryStat value={telemetry?.active ?? 0} label="Active" amber />
+      <TelemetryStat value={telemetry?.completed ?? 0} label="Complete" />
+      <TelemetryStat value={telemetry?.queued ?? 0} label="Queued" />
     </div>
   )
 }

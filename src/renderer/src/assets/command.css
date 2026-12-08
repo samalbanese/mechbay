@@ -135,7 +135,6 @@ input {
   border-radius: 50%;
   background: var(--green);
   box-shadow: 0 0 8px #b2ce8c55;
-  animation: signal-breathe 3s ease-in-out infinite;
 }
 .command-header nav {
   display: flex;
@@ -187,10 +186,6 @@ input {
   color: var(--amber);
   letter-spacing: 0.12em;
 }
-.eyebrow span {
-  color: var(--dim);
-  margin-left: 12px;
-}
 .bay-title-row h2 {
   font: 500 clamp(27px, 2.65vw, 44px)/1.04 var(--display);
   letter-spacing: 0.005em;
@@ -219,7 +214,6 @@ input {
 }
 .telemetry-label {
   font: var(--fs-label) var(--mono);
-  letter-spacing: 0.07em;
   color: var(--dim);
 }
 .bay-viewport {
@@ -338,7 +332,6 @@ input {
   justify-content: space-between;
   gap: 12px;
   font: var(--fs-label)/1.4 var(--mono);
-  letter-spacing: 0.09em;
   color: #a3ae97;
 }
 .section-caption > span:last-child {
@@ -463,10 +456,6 @@ input {
   padding: 26px 24px 23px;
   flex-shrink: 0;
 }
-.sidebar-heading .eyebrow {
-  color: var(--dim);
-  font-size: var(--fs-label);
-}
 .sidebar-heading h2 {
   font: 500 29px var(--display);
   margin: 5px 0 0;
@@ -536,7 +525,6 @@ input {
 .field-label {
   display: block;
   font: var(--fs-label) var(--mono);
-  letter-spacing: 0.1em;
   color: #adb79f;
   margin: 12px 0 7px;
 }
@@ -704,7 +692,6 @@ input {
   gap: 4px;
   color: var(--amber);
   font: var(--fs-label) var(--mono);
-  text-transform: uppercase;
 }
 .status-completed .mission-state {
   color: #b7d48d;
@@ -823,6 +810,9 @@ input {
   color: #5c6b50;
   margin: 0 5px;
 }
+.command-footer kbd:not(:first-child) {
+  margin-left: 10px;
+}
 .command-footer kbd {
   font: inherit;
   border: 1px solid #45513b;
@@ -873,7 +863,6 @@ input {
 .debrief-summary span {
   font: var(--fs-label) var(--mono);
   color: #b2bfa4;
-  letter-spacing: 0.09em;
 }
 .debrief-banner {
   display: flex;
@@ -892,7 +881,7 @@ input {
   padding: 12px;
   font-size: 24px;
 }
-/* Debrief export: the patch buttons sit left of ACKNOWLEDGED with the outcome beside them. */
+/* Debrief export: the patch buttons sit left of Acknowledged with the outcome beside them. */
 .debrief-export {
   display: flex;
   align-items: center;
@@ -904,7 +893,6 @@ input {
 .debrief-export .secondary-action {
   padding: 8px 12px;
   font: 600 var(--fs-small) var(--mono);
-  letter-spacing: 0.1em;
 }
 .debrief-export .secondary-action:disabled {
   opacity: 0.6;
@@ -946,11 +934,6 @@ input {
 }
 .debrief-summary span {
   font-size: var(--fs-label);
-}
-@keyframes signal-breathe {
-  50% {
-    opacity: 0.45;
-  }
 }
 @keyframes panel-reveal {
   from {
@@ -1166,9 +1149,6 @@ input {
   .eyebrow {
     font-size: var(--fs-label);
   }
-  .eyebrow span {
-    display: none;
-  }
   .bay-viewport {
     min-height: 330px;
   }
@@ -1372,8 +1352,6 @@ input {
   font-family: var(--mono);
   font-size: var(--fs-small);
   font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   cursor: pointer;
 }
 .autonomy-segment + .autonomy-segment {
@@ -1392,7 +1370,7 @@ input {
 }
 .autonomy-note {
   margin: 6px 0 0;
-  font-family: var(--mono);
+  font-family: var(--body);
   font-size: var(--fs-small);
   line-height: 1.5;
   color: #abb0a3;
@@ -1412,7 +1390,6 @@ input {
   margin: 0 0 6px;
   color: #ff6b6b;
   font-size: var(--fs-small);
-  letter-spacing: 0.12em;
 }
 .debrief-blocked ul {
   margin: 0;
@@ -1783,7 +1760,6 @@ input {
   width: 13px;
   height: 13px;
   border: 0 solid var(--amber);
-  animation: bracket-breathe 2.6s ease-in-out 300ms infinite;
 }
 .crew-brackets i:nth-child(1) {
   top: 0;
@@ -1844,6 +1820,7 @@ input {
   font-weight: 400;
   letter-spacing: 0.12em;
   color: var(--amber);
+  /* ui-smells-allow US4: shown only while the mech is out on a mission; queued tags stay still (below) */
   animation: tag-pulse 1.8s ease-in-out infinite;
 }
 .mission-queued .crew-deployed-tag {
@@ -2102,11 +2079,6 @@ input {
     opacity: 1;
   }
 }
-@keyframes bracket-breathe {
-  50% {
-    opacity: 0.55;
-  }
-}
 @keyframes strip-sweep {
   from {
     transform: translateX(-100%);
@@ -2344,6 +2316,7 @@ input {
 .cockpit-callout-mark {
   margin-right: 7px;
   font-style: normal;
+  /* ui-smells-allow US4: the callout only exists for a few seconds after a real state change */
   animation: callout-blink 900ms steps(2) infinite;
 }
 @keyframes callout-in {
@@ -2396,6 +2369,7 @@ input {
 }
 .lance-gauge.band-hot .lance-gauge-label {
   background: none;
+  /* ui-smells-allow US4: blinks only while every mission slot is in use, a live at-capacity warning */
   animation: callout-blink 900ms steps(2) infinite;
 }
 

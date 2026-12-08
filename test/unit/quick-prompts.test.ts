@@ -142,7 +142,7 @@ describe('quickPrompts library', () => {
     it('finds the custom sentinel', () => {
       const custom = getPromptById('custom')
       expect(custom).toBeDefined()
-      expect(custom?.icon).toBe('✏️')
+      expect(custom?.label).toBe('Custom')
     })
   })
 })

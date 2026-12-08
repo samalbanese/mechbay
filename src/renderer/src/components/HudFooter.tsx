@@ -5,7 +5,7 @@ export function HudFooter(): React.JSX.Element {
         <i className="status-dot" /> LOCAL SYSTEMS <b>/</b> YOUR AGENTS. YOUR PROJECTS.
       </span>
       <span>
-        <kbd>DRAG</kbd> Deploy <b>·</b> <kbd>CLICK</kbd> Inspect <b>·</b> Empty tile to add a
+        <kbd>DRAG</kbd> Deploy <kbd>CLICK</kbd> Inspect <kbd>CLICK</kbd> an empty tile to add a
         project
       </span>
       <span className="footer-edition">MECHBAY // COMMAND EDITION</span>

@@ -215,7 +215,7 @@ export function SettingsModal({
             <div id="settings-title" style={titleStyle}>
               MECH SETTINGS
             </div>
-            <div style={subtitleStyle}>CALLSIGNS · RUNTIME LOADOUT · LAUNCH CREDENTIALS</div>
+            <div style={subtitleStyle}>Callsigns, runtime loadout and launch credentials</div>
           </div>
           <button
             ref={closeRef}
@@ -242,7 +242,7 @@ export function SettingsModal({
 
         <section style={bayStyle}>
           <div>
-            <div style={sectionLabelStyle}>MOTION</div>
+            <div style={sectionLabelStyle}>Motion</div>
             <div style={bayHintStyle}>
               {motionReduced
                 ? 'Reduced: the bay holds still. No idle sway, walk bob, or beacon blinks.'
@@ -256,13 +256,13 @@ export function SettingsModal({
             aria-checked={!motionReduced}
             onClick={() => void toggleMotion()}
           >
-            {motionReduced ? 'MOTION: REDUCED' : 'MOTION: FULL'}
+            {motionReduced ? 'Motion: reduced' : 'Motion: full'}
           </button>
         </section>
 
         <section style={bayStyle}>
           <div>
-            <div style={sectionLabelStyle}>CRT OVERLAY</div>
+            <div style={sectionLabelStyle}>CRT overlay</div>
             <div style={bayHintStyle}>
               {crtEnabled
                 ? 'On: subtle scanlines and edge shading sit over the command glass.'
@@ -276,13 +276,13 @@ export function SettingsModal({
             aria-checked={crtEnabled}
             onClick={() => void toggleCrt()}
           >
-            {crtEnabled ? 'CRT: ON' : 'CRT: OFF'}
+            {crtEnabled ? 'CRT: on' : 'CRT: off'}
           </button>
         </section>
 
         <section style={bayStyle}>
           <div>
-            <div style={sectionLabelStyle}>MISSION ALERTS</div>
+            <div style={sectionLabelStyle}>Mission alerts</div>
             <div style={bayHintStyle}>
               {alertsEnabled
                 ? 'On: a desktop notification and taskbar flash fire when a mech returns, needs input, or goes down while the window is unfocused.'
@@ -296,13 +296,13 @@ export function SettingsModal({
             aria-checked={alertsEnabled}
             onClick={() => void toggleAlerts()}
           >
-            {alertsEnabled ? 'ALERTS: ON' : 'ALERTS: OFF'}
+            {alertsEnabled ? 'Alerts: on' : 'Alerts: off'}
           </button>
         </section>
 
         <section style={bayStyle}>
           <div>
-            <div style={sectionLabelStyle}>SOUND</div>
+            <div style={sectionLabelStyle}>Sound</div>
             <div style={bayHintStyle}>
               {soundOn
                 ? 'On: synthesized interface clicks, radio chatter, and mech footfalls over a low hangar hum.'
@@ -311,7 +311,7 @@ export function SettingsModal({
           </div>
           <div style={soundControlsStyle}>
             <label style={volumeFieldStyle}>
-              <span style={labelStyle}>VOLUME</span>
+              <span style={labelStyle}>Volume</span>
               <input
                 ref={volumeRef}
                 type="range"
@@ -339,20 +339,20 @@ export function SettingsModal({
               aria-checked={soundOn}
               onClick={() => void toggleSound()}
             >
-              {soundOn ? 'SOUND: ON' : 'SOUND: OFF'}
+              {soundOn ? 'Sound: on' : 'Sound: off'}
             </button>
           </div>
         </section>
 
         <section style={bayStyle}>
           <div>
-            <div style={sectionLabelStyle}>BAY</div>
+            <div style={sectionLabelStyle}>Bay</div>
             <div style={bayHintStyle}>
               Restore the six starter buildings with fresh IDs. Project folders remain untouched.
             </div>
           </div>
           <button type="button" style={dangerButtonStyle} onClick={() => void resetField()}>
-            RESET FIELD
+            Reset field
           </button>
         </section>
       </section>
@@ -451,12 +451,12 @@ function MechSettingsRow({
       <div style={rowHeadingStyle}>
         <span style={indexStyle}>{String(index).padStart(2, '0')}</span>
         <span style={mechClassStyle}>{companion.mechClass.toUpperCase()}</span>
-        <span style={familyStyle}>FRAME: {companion.family.toUpperCase()}</span>
+        <span style={familyStyle}>Frame: {companion.family}</span>
       </div>
 
       <div style={controlGridStyle}>
         <label style={fieldStyle}>
-          <span style={labelStyle}>CALLSIGN</span>
+          <span style={labelStyle}>Callsign</span>
           <span style={inlineControlStyle}>
             <input
               style={inputStyle}
@@ -470,13 +470,13 @@ function MechSettingsRow({
               disabled={pending !== null}
               onClick={() => void saveName()}
             >
-              SAVE
+              Save
             </button>
           </span>
         </label>
 
         <label style={fieldStyle}>
-          <span style={labelStyle}>RUNTIME / MODEL</span>
+          <span style={labelStyle}>Runtime / model</span>
           <span style={inlineControlStyle}>
             <select
               style={{ ...inputStyle, flex: '0 0 150px' }}
@@ -506,7 +506,7 @@ function MechSettingsRow({
               disabled={pending !== null}
               onClick={() => void applyRuntime()}
             >
-              APPLY
+              Apply
             </button>
           </span>
         </label>
@@ -515,6 +515,7 @@ function MechSettingsRow({
           <div style={fieldStyle}>
             <span />
             <div role="alert" aria-label="Confirm runtime switch" style={confirmStyle}>
+              {/* ui-smells-allow US2: the mission queue is the user's own; queued missions really do inherit this setting */}
               <p style={confirmTextStyle}>
                 {confirmRaise === 'unenforced'
                   ? `${runtimeLabel} controls its own permissions, so MechBay cannot limit what this mech does.`
@@ -528,7 +529,7 @@ function MechSettingsRow({
                   disabled={pending !== null}
                   onClick={() => void applyRuntime(confirmRaise)}
                 >
-                  SWITCH ANYWAY
+                  Switch anyway
                 </button>
                 <button
                   type="button"
@@ -536,7 +537,7 @@ function MechSettingsRow({
                   disabled={pending !== null}
                   onClick={() => setConfirmRaise(null)}
                 >
-                  CANCEL
+                  Cancel
                 </button>
               </span>
             </div>
@@ -544,7 +545,7 @@ function MechSettingsRow({
         )}
 
         <div style={fieldStyle}>
-          <span style={labelStyle}>AUTONOMY</span>
+          <span style={labelStyle}>Autonomy</span>
           <AutonomyControl
             runtime={savedRuntime}
             value={companion.autonomy ?? DEFAULT_AUTONOMY}
@@ -556,7 +557,7 @@ function MechSettingsRow({
         </div>
 
         <div style={fieldStyle}>
-          <span style={labelStyle}>API KEY</span>
+          <span style={labelStyle}>API key</span>
           {runtime === 'claude' ? (
             <div style={loginNoteStyle}>Uses your Claude Code login, so no key is needed</div>
           ) : (
@@ -576,7 +577,7 @@ function MechSettingsRow({
                   disabled={pending !== null || !keyValue.trim()}
                   onClick={() => void saveSecret(keyValue)}
                 >
-                  SAVE
+                  Save
                 </button>
                 <button
                   type="button"
@@ -584,7 +585,7 @@ function MechSettingsRow({
                   disabled={pending !== null || !secretStatus[runtime]}
                   onClick={() => void saveSecret('')}
                 >
-                  CLEAR
+                  Clear
                 </button>
               </div>
               <div style={keyHintStyle}>stored encrypted · injected as {envName}</div>
@@ -592,7 +593,7 @@ function MechSettingsRow({
           )}
         </div>
       </div>
-      {error && <div style={errorStyle}>⚠ {error}</div>}
+      {error && <div style={errorStyle}>{error}</div>}
     </article>
   )
 }
@@ -638,8 +639,7 @@ const titleStyle: React.CSSProperties = {
 const subtitleStyle: React.CSSProperties = {
   marginTop: 4,
   color: colors.textSecondary,
-  fontSize: fontSize.label,
-  letterSpacing: type.hudTracking
+  fontSize: fontSize.label
 }
 const closeStyle: React.CSSProperties = {
   background: 'transparent',
@@ -666,8 +666,7 @@ const rowHeadingStyle: React.CSSProperties = {
 }
 const indexStyle: React.CSSProperties = {
   color: colors.orange,
-  fontSize: fontSize.label,
-  letterSpacing: type.labelTracking
+  fontSize: fontSize.label
 }
 const mechClassStyle: React.CSSProperties = { color: colors.amber, fontSize: 13, fontWeight: 800 }
 const familyStyle: React.CSSProperties = { color: colors.textMuted, fontSize: fontSize.label }
@@ -680,8 +679,7 @@ const fieldStyle: React.CSSProperties = {
 }
 const labelStyle: React.CSSProperties = {
   color: colors.textSecondary,
-  fontSize: fontSize.label,
-  letterSpacing: type.labelTracking
+  fontSize: fontSize.label
 }
 const inlineControlStyle: React.CSSProperties = { display: 'flex', minWidth: 0, gap: 6 }
 const inputStyle: React.CSSProperties = {
@@ -759,8 +757,7 @@ const bayStyle: React.CSSProperties = {
 const sectionLabelStyle: React.CSSProperties = {
   color: colors.amber,
   fontSize: fontSize.small,
-  fontWeight: 800,
-  letterSpacing: type.labelTracking
+  fontWeight: 800
 }
 const bayHintStyle: React.CSSProperties = {
   color: colors.textSecondary,
@@ -774,7 +771,6 @@ const toggleButtonStyle = (reduced: boolean): React.CSSProperties => ({
   fontFamily: type.mono,
   fontSize: fontSize.small,
   fontWeight: 800,
-  letterSpacing: type.hudTracking,
   padding: '8px 14px',
   cursor: 'pointer',
   whiteSpace: 'nowrap'
@@ -807,7 +803,6 @@ const dangerButtonStyle: React.CSSProperties = {
   fontFamily: type.mono,
   fontSize: fontSize.small,
   fontWeight: 800,
-  letterSpacing: type.hudTracking,
   padding: '8px 14px',
   cursor: 'pointer'
 }

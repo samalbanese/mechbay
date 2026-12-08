@@ -100,7 +100,7 @@ export function BulkImportModal({ onClose }: BulkImportModalProps): React.JSX.El
 
         {isLoading && <div style={loadingStyle}>Scanning projects...</div>}
 
-        {error && <div style={errorStyle}>⚠ {error}</div>}
+        {error && <div style={errorStyle}>{error}</div>}
 
         {importResult && (
           <div style={successStyle}>✓ Imported {importResult.imported} project(s)</div>

@@ -30,7 +30,7 @@ export function CrashRecoveryModal(props: {
       }}
     >
       <div style={panelStyle} className="holo-panel">
-        <div style={headerStyle}>⚠ CRASH RECOVERY</div>
+        <div style={headerStyle}>CRASH RECOVERY</div>
         <div style={subheaderStyle}>
           {props.zombies.length === 1 ? '1 mission' : `${props.zombies.length} missions`} did not
           finish because MechBay closed unexpectedly.

@@ -29,9 +29,9 @@ export function CrewRoster({
     <section className="crew-roster" aria-label="Mech crew">
       <div className="section-caption">
         <span>
-          <i className="tiny-cross">+</i> YOUR CREW
+          <i className="tiny-cross">+</i> Your crew
         </span>
-        <span>SELECT A MECH TO COMMAND</span>
+        <span>Select a mech to command</span>
       </div>
       <div className="crew-grid">
         {state?.companions.map((companion, index) => {

@@ -11,6 +11,8 @@ Aerospace instruments meet an industrial strategy-game command deck. Use olive-b
 - Primary action: #efc36d. Ready: #b2ce8c. Recon accent: #91c7bc.
 - Barlow Condensed 500/600/700 for display; Barlow 400/500/600 for reading; IBM Plex Mono 400/500 for instrumentation. Fonts ship locally with the app.
 - Square panels and controls. Borders carry structure; glow is reserved for field activity.
+- Small labels, captions and buttons in panels and dialogs are sentence case in IBM Plex Mono with no extra letter spacing. All caps belongs to display headings, dialog titles, and the instruments drawn on the field (map corners, readouts, comms, compass, computer callouts, heat gauge, unit plates and crew cards).
+- Status words appear only for an exception: SIMULATION in demo mode, NOT SAVING when the saved bay is read-only, a mission in progress. The normal local bay shows no "online" or "established" line, and badges such as Not deployable appear only when true.
 
 ## Layout and behavior
 
@@ -22,7 +24,7 @@ Counts come from persisted state. A queued mech is assigned but does not consume
 
 ## Motion and resizing
 
-Use a subtle status pulse, short panel reveal, and restrained portrait hover movement alongside the existing Phaser animation. Honor reduced motion for HTML and the app's motion setting for the bay. Scale the canvas against both the actual parent's width and height after layout changes; assert that it fits during capture. Below 900px, stack the command views. Narrow screens use a scrollable crew roster.
+Pulse only what is in progress (a mech out on a mission, the lance at capacity, a fresh computer callout); steady status lamps and selections hold still. Use a short panel reveal and restrained portrait hover movement alongside the existing Phaser animation. Honor reduced motion for HTML and the app's motion setting for the bay. Scale the canvas against both the actual parent's width and height after layout changes; assert that it fits during capture. Below 900px, stack the command views. Narrow screens use a scrollable crew roster.
 
 ## Bay motion and feedback
 

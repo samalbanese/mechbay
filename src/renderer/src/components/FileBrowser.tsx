@@ -118,7 +118,7 @@ export function FileBrowser(props: {
           </button>
           <span style={filePathStyle}>{relPath(facilityPath, selectedFile)}</span>
         </div>
-        {error && <div style={errorStyle}>⚠ {error}</div>}
+        {error && <div style={errorStyle}>{error}</div>}
         {fileContent === null && !error && <div style={mutedStyle}>Loading…</div>}
         {fileContent !== null && <pre style={contentStyle}>{fileContent}</pre>}
       </div>
@@ -128,10 +128,10 @@ export function FileBrowser(props: {
   return (
     <div style={paneStyle}>
       <div style={breadcrumbStyle}>
-        <span style={facilityLabelStyle}>📁 {props.facilityName.toUpperCase()}</span>
+        <span style={facilityLabelStyle}>{props.facilityName.toUpperCase()}</span>
       </div>
-      {unbound && <div style={errorStyle}>⚠ This facility has no bound directory yet.</div>}
-      {!unbound && rootErr && <div style={errorStyle}>⚠ {rootErr}</div>}
+      {unbound && <div style={errorStyle}>This facility has no bound directory yet.</div>}
+      {!unbound && rootErr && <div style={errorStyle}>{rootErr}</div>}
       {!unbound && !rootErr && (
         <div style={treePaneStyle}>
           {nodes.length === 0 && !tree[facilityPath] ? (
@@ -163,7 +163,7 @@ function renderNodes(
         style={{ ...rowStyle, paddingLeft: 8 + depth * 14 }}
         onClick={() => (node.type === 'directory' ? toggleFolder(node.path) : openFile(node.path))}
       >
-        <span style={iconStyle}>{node.type === 'directory' ? (isExpanded ? '▼' : '▶') : ' '}</span>
+        <span style={iconStyle}>{node.type === 'directory' ? (isExpanded ? '▾' : '▸') : ' '}</span>
         <span style={{ color: node.type === 'directory' ? '#ffcc33' : '#ccc' }}>
           {node.name}
           {node.type === 'directory' ? '/' : ''}
