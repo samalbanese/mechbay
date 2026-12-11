@@ -36,3 +36,6 @@ docs/*
 !docs/art-brief.md
 !docs/release-checklist.md
 !docs/engineering/
+
+# Written by scripts/write-version.mjs at deploy time
+site/version.json
