@@ -7,16 +7,10 @@ import { useCountUp } from '../motion'
 import { colors, type, fontSize } from '../theme'
 import { DiffViewer } from './DiffViewer'
 
-const TASK_LIMIT = 200
-const FILE_LIMIT = 20
 /** When the stamp lands (matches .debrief-stamp's animation delay in command.css). */
 const STAMP_AT_MS = 260
 /** Stat count-up starts once the hologram panel has finished projecting. */
 const COUNT_DELAY_MS = 160
-
-function truncateTask(task: string): string {
-  return task.length > TASK_LIMIT ? `${task.slice(0, TASK_LIMIT)}…` : task
-}
 
 function formatDuration(deployment: Deployment): string {
   const end = deployment.completedAt ?? Date.now()
@@ -62,14 +56,22 @@ function DebriefSummary({
 
 export function DebriefModal(props: {
   deployment: Deployment
-  companion: Companion
-  facility: Facility
+  companion?: Companion
+  facility?: Facility
+  onLog?: () => void
+  onRetry?: () => void
+  onAcknowledge?: () => void
+  onReopen?: () => void
+  reviewed?: boolean
+  sharedPaths?: string[]
+  retryHint?: string
+  onNext?: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const dismissButtonRef = useRef<HTMLButtonElement>(null)
   const { deployment } = props
   const diffFiles = deployment.diffFiles
-  const visibleFiles = diffFiles?.slice(0, FILE_LIMIT) ?? []
+  const visibleFiles = diffFiles ?? []
   const hiddenFiles = Math.max(
     0,
     (deployment.diffStats?.filesChanged ?? diffFiles?.length ?? 0) - visibleFiles.length
@@ -109,7 +111,13 @@ export function DebriefModal(props: {
     onDismiss()
   }, [onDismiss])
   useEffect(() => {
-    dismissButtonRef.current?.focus()
+    const origin = document.activeElement
+    dismissButtonRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true })
+    }
+  }, [])
+  useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       // Escape-only: file rows are focusable and Enter selects one, so
       // dismissing the whole modal on Enter would fight that interaction.
@@ -138,6 +146,22 @@ export function DebriefModal(props: {
   return (
     <div style={backdropStyle} className="holo-backdrop">
       <div
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return
+          const actions = event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], [tabindex="0"]'
+          )
+          const first = actions[0],
+            last = actions[actions.length - 1]
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last?.focus()
+          }
+          if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first?.focus()
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="mission-debrief-title"
@@ -147,30 +171,66 @@ export function DebriefModal(props: {
         <div className="debrief-banner">
           <div>
             <h2 className="dialog-heading">
-              {deployment.status === 'cancelled' ? 'Mission recalled.' : 'Objective complete.'}
+              {deployment.status === 'failed'
+                ? 'Mission failed.'
+                : deployment.status === 'cancelled'
+                  ? 'Mission recalled.'
+                  : 'Run complete.'}
             </h2>
           </div>
           <div className="debrief-banner-marks">
             {stamp && <span className={`debrief-stamp stamp-${outcome}`}>{stamp}</span>}
-            {deployment.status !== 'cancelled' && (
-              <span className="debrief-check" aria-hidden="true">
-                ✓
-              </span>
-            )}
           </div>
         </div>
         <div id="mission-debrief-title" style={titleStyle}>
-          ■ MISSION DEBRIEF / {props.companion.name.toUpperCase()} ←{' '}
-          {props.facility.name.toUpperCase()}
+          ■ MISSION DEBRIEF / {props.companion?.name.toUpperCase() ?? 'ARCHIVED MECH'} ←{' '}
+          {props.facility?.name.toUpperCase() ?? 'ARCHIVED PROJECT'}
         </div>
-        <div style={subtitleStyle}>After-action telemetry</div>
+        <div className="review-tools">
+          <button className="secondary-action" ref={dismissButtonRef} onClick={handleDismiss}>
+            Close <kbd>Esc</kbd>
+          </button>
+          {props.onLog && (
+            <button className="secondary-action" onClick={props.onLog}>
+              View log
+            </button>
+          )}
+          {props.onRetry && (
+            <button className="secondary-action" onClick={props.onRetry}>
+              Edit and retry
+            </button>
+          )}
+          {props.reviewed && props.onReopen && (
+            <button className="secondary-action" onClick={props.onReopen}>
+              Return to inbox
+            </button>
+          )}
+          {props.onNext && (
+            <button className="secondary-action" onClick={props.onNext}>
+              {props.reviewed ? 'Next review' : 'Mark reviewed & next'} →
+            </button>
+          )}
+        </div>
+        {!props.onRetry && props.retryHint && <p className="debrief-note">{props.retryHint}</p>}
+        {Boolean(props.sharedPaths?.length) && (
+          <div className="shared-warning" role="status">
+            <strong>Also listed by an overlapping mission</strong>
+            <p>Check these files before exporting. Both reports can include the same edits.</p>
+            <div>{props.sharedPaths?.join(' · ')}</div>
+          </div>
+        )}
+        {deployment.status === 'completed' && (
+          <div style={subtitleStyle}>
+            The agent finished. Check its log for test results and review the changes below.
+          </div>
+        )}
 
         {deployment.diffStats && <DebriefSummary stats={deployment.diffStats} />}
 
         <dl style={detailListStyle}>
           <div style={detailRowStyle}>
             <dt style={labelStyle}>Task</dt>
-            <dd style={taskValueStyle}>{truncateTask(deployment.taskPrompt)}</dd>
+            <dd style={taskValueStyle}>{deployment.taskPrompt}</dd>
           </div>
           <div style={detailRowStyle}>
             <dt style={labelStyle}>Duration</dt>
@@ -194,7 +254,7 @@ export function DebriefModal(props: {
           )}
           <div style={detailRowStyle}>
             <dt style={labelStyle}>Summary</dt>
-            <dd style={summaryValueStyle}>{deployment.summary ?? 'Completed.'}</dd>
+            <dd style={summaryValueStyle}>{deployment.summary ?? stamp}</dd>
           </div>
         </dl>
 
@@ -218,7 +278,11 @@ export function DebriefModal(props: {
 
         {diffFiles === undefined ? (
           // The summary names the reason (no repository, or git could not read it).
-          <div style={unavailableStyle}>File diff unavailable. The summary above says why.</div>
+          <div style={unavailableStyle}>
+            {deployment.status === 'completed'
+              ? 'File diff unavailable. The summary above says why.'
+              : 'No file changes were captured for this run.'}
+          </div>
         ) : (
           <section aria-label="File changes">
             <div style={tableLabelStyle}>File delta</div>
@@ -277,11 +341,12 @@ export function DebriefModal(props: {
           </section>
         )}
 
-        <p className="debrief-note">
-          Read from the project’s current working tree against the pre-mission baseline: if you
-          edited files after the mission finished, those edits are included too. Line totals cover
-          tracked and new text files; binary files are counted without line totals.
-        </p>
+        {visibleFiles.length > 0 && (
+          <p className="debrief-note">
+            The diff compares the current project with its pre-mission version. Later edits can
+            appear here too. Binary files count toward files changed only.
+          </p>
+        )}
         <div style={actionRowStyle}>
           {visibleFiles.length > 0 && (
             <div className="debrief-export">
@@ -312,13 +377,12 @@ export function DebriefModal(props: {
             </div>
           )}
           <button
-            ref={dismissButtonRef}
             type="button"
-            onClick={handleDismiss}
+            onClick={props.reviewed ? handleDismiss : (props.onAcknowledge ?? handleDismiss)}
             style={dismissButtonStyle}
             className="cta-sheen"
           >
-            Acknowledged
+            {props.reviewed ? 'Close report' : 'Mark reviewed'}
           </button>
         </div>
       </div>
@@ -391,6 +455,9 @@ const valueStyle: React.CSSProperties = {
 
 const taskValueStyle: React.CSSProperties = {
   ...valueStyle,
+  whiteSpace: 'pre-wrap',
+  maxHeight: 125,
+  overflowY: 'auto',
   lineHeight: 1.45,
   overflowWrap: 'anywhere'
 }

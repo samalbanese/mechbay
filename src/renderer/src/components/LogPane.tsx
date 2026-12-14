@@ -4,6 +4,7 @@ import { colors, type, fontSize } from '../theme'
 import { RecallButton } from './RecallButton'
 
 interface LogPaneProps {
+  emptyMessage?: string
   logs: LogChunk[]
   deployments?: { id: string; companionName: string; startedAt: number }[]
   /** Queued and running missions, each with a recall control above the log. */
@@ -24,7 +25,12 @@ interface LogLine {
 const MAX_VISIBLE_LOGS = 500
 const SCROLL_LOCK_THRESHOLD = 40
 
-export function LogPane({ logs, deployments = [], openMissions }: LogPaneProps): React.JSX.Element {
+export function LogPane({
+  logs,
+  deployments = [],
+  openMissions,
+  emptyMessage
+}: LogPaneProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [isAutoScrollLocked, setIsAutoScrollLocked] = useState(false)
   const [userHasScrolled, setUserHasScrolled] = useState(false)
@@ -161,12 +167,9 @@ export function LogPane({ logs, deployments = [], openMissions }: LogPaneProps):
     const empty = (
       <div style={emptyStateStyle}>
         <div style={emptyStateTextStyle}>
-          <h2 className="dialog-heading" style={{ fontSize: 30, margin: '14px 0' }}>
-            Every move, in view.
-          </h2>
-          <p style={{ fontFamily: type.sans, maxWidth: 250, lineHeight: 1.7 }}>
-            Prepare a deployment in Operations. Your mech’s output will stream here as the mission
-            unfolds.
+          <div className="eyebrow">MISSION CHANNEL</div>
+          <p style={{ fontFamily: type.sans }}>
+            {emptyMessage ?? 'No recent output. Prepare a mission in Operations to start the feed.'}
           </p>
         </div>
       </div>

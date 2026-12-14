@@ -37,7 +37,9 @@ describe('DeployModal keyboard submit', () => {
     const { rerender } = render(
       <DeployModal companion={companion} facility={facility} onDeploy={first} onCancel={onCancel} />
     )
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tidy the README' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task prompt' }), {
+      target: { value: 'Tidy the README' }
+    })
     rerender(
       <DeployModal
         companion={companion}
@@ -50,6 +52,31 @@ describe('DeployModal keyboard submit', () => {
 
     expect(second).toHaveBeenCalledWith('Tidy the README', undefined)
     expect(first).not.toHaveBeenCalled()
+  })
+
+  it('shows the actual folder and sends an explicitly requested check with the mission', () => {
+    const submit = vi.fn()
+    render(
+      <DeployModal
+        companion={companion}
+        facility={facility}
+        onDeploy={submit}
+        onCancel={vi.fn()}
+        otherMissions={1}
+        initialPrompt="Review the meter"
+      />
+    )
+    expect(screen.getByText(facility.path)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('overlap')
+    fireEvent.change(screen.getByRole('textbox', { name: /verify the work/i }), {
+      target: { value: 'Run the calibration tests' }
+    })
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+    expect(submit).toHaveBeenCalledWith(
+      expect.stringMatching(/Review the meter[\s\S]+Run the calibration tests/),
+      undefined
+    )
   })
 
   it('Ctrl+Enter does nothing while the prompt is empty', () => {

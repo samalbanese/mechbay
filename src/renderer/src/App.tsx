@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
 import Phaser from 'phaser'
 import type { AppState, Deployment, StateHealth } from '../../shared/types'
 import { ipcErrorMessage } from '../../shared/bridge-errors'
+import { reviewInbox, sharedFiles, projectIds } from './review'
 import { isOpen } from '../../shared/mission-queue'
 import { BayScene } from './game/BayScene'
 import { gameSizeFor } from './game/render-resolution'
@@ -26,7 +27,16 @@ import { CommsFeed } from './components/CommsFeed'
 import { TabInk } from './components/TabInk'
 import { TelemetryStrip } from './components/TelemetryStrip'
 import { MissionBoard } from './components/MissionBoard'
-import { fleetTelemetry, isActiveMission, noun, STATUS_LABELS } from './operations'
+import { CommandPalette } from './components/CommandPalette'
+import { MissionChannel } from './components/MissionChannel'
+import { commandsFor, loadReviewed, type MissionFilter, type Command, type Brief } from './flight'
+import {
+  canDispatch,
+  currentMission,
+  fleetTelemetry,
+  isActiveMission,
+  STATUS_LABELS
+} from './operations'
 import { colors, type } from './theme'
 import { useMissionLogs } from './mission-logs'
 import { sfx } from './audio/sfx'
@@ -34,16 +44,23 @@ import { resolveSoundSettings } from '../../shared/sound-settings'
 
 type SidebarTab = 'operations' | 'log' | 'files' | 'journal'
 
-/** Pause between a mission completing and its debrief opening. */
-const DEBRIEF_DELAY_MS = 1500
+const reviewKeys = { demo: 'mechbay.reviewed.demo', local: 'mechbay.reviewed.local' }
 
 function App(): React.JSX.Element {
   const [state, setState] = useState<AppState | null>(null)
   const [selectedCompanionId, setSelectedCompanionId] = useState<string | null>(null)
-  const [pendingDeploy, setPendingDeploy] = useState<{
-    companionId: string
-    facilityId: string
-  } | null>(null)
+  const [pendingDeploy, setPendingDeploy] = useState<Brief | null>(null)
+  const [targetId, setTargetId] = useState('')
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [channelId, setChannelId] = useState<string | null>(null)
+  const [inboxVisit, setInboxVisit] = useState(0)
+  const [filter, setFilter] = useState<MissionFilter>('All')
+  const [reviewId, setReviewId] = useState<string | null>(null)
+  const [indexes, setIndexes] = useState(() => ({
+    demo: loadReviewed(reviewKeys.demo),
+    local: loadReviewed(reviewKeys.local)
+  }))
+  const [indexError, setIndexError] = useState(false)
   const [recoveryZombies, setRecoveryZombies] = useState<Deployment[] | null>(null)
   const [stateHealth, setStateHealth] = useState<StateHealth | null>(null)
   // The loading notice (an upgrade, a fresh bay, a read-only bay) and the
@@ -60,7 +77,8 @@ function App(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [bulkImportOpen, setBulkImportOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [debriefQueue, setDebriefQueue] = useState<string[]>([])
+  const mode = demo ? 'demo' : 'local'
+  const reviewed = indexes[mode]
   const [bootDone, setBootDone] = useState(false)
   const handleBootDone = useCallback(() => setBootDone(true), [])
   const dismissStateNotice = useCallback(() => {
@@ -76,7 +94,7 @@ function App(): React.JSX.Element {
   const canvasParentRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<BayScene | null>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
-  const previousStateRef = useRef<AppState | null>(null)
+
   const latestStateRef = useRef<AppState | null>(null)
 
   // Subscribe to IPC state (logs arrive through useMissionLogs)
@@ -98,7 +116,6 @@ function App(): React.JSX.Element {
     window.mechbay
       .getState()
       .then((initialState) => {
-        previousStateRef.current = initialState
         latestStateRef.current = initialState
         setState(initialState)
         setSelectedCompanionId(initialState.companions[0]?.id ?? null)
@@ -115,31 +132,6 @@ function App(): React.JSX.Element {
       .then((mode) => setDemo(mode.demo))
       .catch((e) => console.error('[app] getAppMode failed:', e))
     const offState = window.mechbay.onStateChange((nextState) => {
-      const previousState = previousStateRef.current
-      if (previousState) {
-        const completedIds = nextState.deployments
-          .filter((deployment) => {
-            const previousDeployment = previousState.deployments.find(
-              (candidate) => candidate.id === deployment.id
-            )
-            return deployment.status === 'completed' && previousDeployment?.status !== 'completed'
-          })
-          .map((deployment) => deployment.id)
-
-        if (completedIds.length > 0) {
-          const enqueue = (): void =>
-            setDebriefQueue((queue) => {
-              const queuedIds = new Set(queue)
-              const newIds = completedIds.filter((id) => !queuedIds.has(id))
-              return newIds.length > 0 ? [...queue, ...newIds] : queue
-            })
-          // Let the bay's mission-complete beat (shockwave, light pillar)
-          // play before the debrief covers the field.
-          if (nextState.settings.reduceMotion) enqueue()
-          else window.setTimeout(enqueue, DEBRIEF_DELAY_MS)
-        }
-      }
-      previousStateRef.current = nextState
       latestStateRef.current = nextState
       setState(nextState)
     })
@@ -174,7 +166,7 @@ function App(): React.JSX.Element {
     gameRef.current = new Phaser.Game({
       type: Phaser.AUTO,
       parent,
-      backgroundColor: '#0a0805',
+      transparent: true,
       // All sound is synthesized by audio/sfx.ts; Phaser's own audio system
       // would only hold an idle AudioContext open.
       audio: { noAudio: true },
@@ -215,6 +207,7 @@ function App(): React.JSX.Element {
 
     const offDrop = (payload: { companionId: string; facilityId: string }): void => {
       setDeployError(null)
+      setTargetId(payload.facilityId)
       setPendingDeploy(payload)
     }
     const offSelect = (payload: { companionId: string | null }): void => {
@@ -230,6 +223,7 @@ function App(): React.JSX.Element {
       )
       if (!facility) return
       if (facility.path) {
+        setTargetId(facility.id)
         setBrowsingFacilityId(facility.id)
         setActiveTab('files')
         return
@@ -238,6 +232,7 @@ function App(): React.JSX.Element {
         .linkFacility(facility.id)
         .then((linkedFacility) => {
           if (linkedFacility) {
+            setTargetId(linkedFacility.id)
             setBrowsingFacilityId(linkedFacility.id)
             setActiveTab('files')
           }
@@ -249,7 +244,7 @@ function App(): React.JSX.Element {
         .addFacilityFromPicker(payload.tile)
         .then((facility) => {
           if (facility) {
-            // Auto-open the file browser for the freshly-placed building.
+            setTargetId(facility.id)
             setBrowsingFacilityId(facility.id)
             setActiveTab('files')
           }
@@ -348,27 +343,8 @@ function App(): React.JSX.Element {
     sceneRef.current?.setSelectedCompanion(id)
   }
 
-  if (error) {
-    return (
-      <div style={shellStyle}>
-        <h1>MECHBAY BOOT ERROR</h1>
-        <pre style={{ color: '#c44' }}>{error}</pre>
-        {(state?.settings.crtOverlay ?? true) && <CrtOverlay />}
-        {!bootDone && (
-          <BootSplash
-            key={state?.settings.reduceMotion ? 'reduced' : 'full'}
-            reduceMotion={state?.settings.reduceMotion ?? false}
-            onComplete={handleBootDone}
-          />
-        )}
-      </div>
-    )
-  }
-
   const selectedCompanion = state?.companions.find((c) => c.id === selectedCompanionId) ?? null
-  const debriefDeployment = state?.deployments.find(
-    (deployment) => deployment.id === debriefQueue[0]
-  )
+  const debriefDeployment = state?.deployments.find((deployment) => deployment.id === reviewId)
   const debriefCompanion = state?.companions.find(
     (companion) => companion.id === debriefDeployment?.companionId
   )
@@ -389,6 +365,7 @@ function App(): React.JSX.Element {
     noticeHealth = notice
   }
   const otherModalOpen = Boolean(
+    commandOpen ||
     pendingDeploy ||
     bulkImportOpen ||
     settingsOpen ||
@@ -397,8 +374,161 @@ function App(): React.JSX.Element {
   )
 
   const telemetry = state && fleetTelemetry(state)
-  const activeMission = state?.deployments.find(isActiveMission)
+  const target =
+    state?.facilities.find((f) => f.path && f.id === targetId) ??
+    state?.facilities.find((f) => f.path)
+  const inbox = state ? reviewInbox(state.deployments, reviewed) : []
+  const nextReview = inbox.find((d) => d.id !== reviewId)
+  const activeMission =
+    state &&
+    (currentMission(selectedCompanionId ?? '', state.deployments) ??
+      state.deployments.find(isActiveMission))
   const activeMech = state?.companions.find((c) => c.id === activeMission?.companionId)
+  function follow(id: string | null): void {
+    setReviewId(null)
+    setChannelId(id)
+    setActiveTab('log')
+  }
+  function prepare(brief: Brief): void {
+    setReviewId(null)
+    setDeployError(null)
+    selectCompanion(brief.companionId)
+    setTargetId(brief.facilityId)
+    setPendingDeploy(brief)
+  }
+  async function linkFirstProject(): Promise<void> {
+    if (!state || target) return
+    const building =
+      state.facilities.find((f) => f.facilityType === 'command-center') ?? state.facilities[0]
+    try {
+      // Only place a new building if the user has removed every starter building.
+      const linked = building
+        ? await window.mechbay.linkFacility(building.id)
+        : await window.mechbay.addFacilityFromPicker({ x: 8, y: 6 })
+      if (!linked) return
+      setTargetId(linked.id)
+      setActiveTab('operations')
+    } catch (error) {
+      alert('Could not link project. ' + ipcErrorMessage(error))
+    }
+  }
+  function openInbox(): void {
+    setActiveTab('operations')
+    setFilter('Review')
+    setInboxVisit((v) => v + 1)
+  }
+  function acknowledge(next = false, reopen = false): void {
+    if (!state || !reviewId) return
+    const ids = new Set(
+      state.deployments
+        .filter((d) => (d.id === reviewId ? !reopen : reviewed.has(d.id)))
+        .map((d) => d.id)
+    )
+    setIndexes({ ...indexes, [mode]: ids })
+    try {
+      localStorage.setItem(reviewKeys[mode], JSON.stringify([...ids]))
+      setIndexError(false)
+    } catch {
+      setIndexError(true)
+    }
+    setReviewId(next && nextReview ? nextReview.id : null)
+  }
+  function choose(command: Command): void {
+    setCommandOpen(false)
+    switch (command.kind) {
+      case 'Prepare':
+        return prepare(command.brief)
+      case 'Select':
+        selectCompanion(command.id)
+        setActiveTab('operations')
+        return
+      case 'Link':
+      case 'Browse':
+        return bus.emit('facilityClicked', { facilityId: command.id })
+      case 'Review':
+        return setReviewId(command.id)
+      case 'Log':
+        return follow(command.id)
+      case 'Open':
+        switch (command.view) {
+          case 'settings':
+            return setSettingsOpen(true)
+          case 'projects':
+            return setBulkImportOpen(true)
+          case 'recenter':
+            return bus.emit('bayResetView')
+          case 'inbox':
+            return openInbox()
+          case 'log':
+            return follow(null)
+          default:
+            return setActiveTab(command.view)
+        }
+    }
+  }
+  useEffect(() => {
+    if (!bootDone || !state || otherModalOpen || debriefDeployment || error) return
+    const deployments = state.deployments
+    function key(event: KeyboardEvent): void {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return
+      const origin = event.target
+      if (
+        origin instanceof HTMLElement &&
+        (origin.isContentEditable ||
+          origin.closest('textarea,input,[role=dialog]') ||
+          (origin.closest('select') && !event.ctrlKey && !event.metaKey))
+      )
+        return
+      if (event.ctrlKey || event.metaKey) {
+        if (event.key.toLowerCase() === 'k') {
+          event.preventDefault()
+          setCommandOpen(true)
+        }
+        if (event.key.toLowerCase() === 'n') {
+          event.preventDefault()
+          if (selectedCompanion && target && canDispatch(selectedCompanion, deployments)) {
+            prepare({ companionId: selectedCompanion.id, facilityId: target.id })
+          } else if (!target) void linkFirstProject()
+          else setCommandOpen(true)
+        }
+        return
+      }
+      if (/^[1-5]$/.test(event.key)) {
+        const mech = state?.companions[Number(event.key) - 1]
+        if (mech) {
+          event.preventDefault()
+          selectCompanion(mech.id)
+          setActiveTab('operations')
+        }
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+
+  if (error) {
+    return (
+      <div style={shellStyle}>
+        <h1>MECHBAY BOOT ERROR</h1>
+        <pre style={{ color: '#c44' }}>{error}</pre>
+        {(state?.settings.crtOverlay ?? true) && <CrtOverlay />}
+        {!bootDone && (
+          <BootSplash
+            key={state?.settings.reduceMotion ? 'reduced' : 'full'}
+            reduceMotion={state?.settings.reduceMotion ?? false}
+            onComplete={handleBootDone}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -408,6 +538,9 @@ function App(): React.JSX.Element {
     >
       <HudHeader
         state={state}
+        onCommand={() => setCommandOpen(true)}
+        reviewCount={inbox.length}
+        onInbox={openInbox}
         demo={demo}
         notSaving={
           stateHealth !== null && (!stateHealth.ok || stateHealth.writeError !== undefined)
@@ -418,74 +551,41 @@ function App(): React.JSX.Element {
 
       <main className="command-main">
         <section className="bay-sector" aria-label="Command bay">
-          <div className="bay-title-row">
-            <div>
-              <h2>
-                A place for your
-                <br className="compact-break" /> entire crew.
-              </h2>
-            </div>
-            <TelemetryStrip telemetry={telemetry} />
-          </div>
           <div className="bay-viewport">
-            <div className="map-corner map-top-left">
-              <span className="status-dot" /> ISOMETRIC FIELD <span>16 × 16</span>
+            <div className="field-title">
+              <span className="eyebrow">
+                <i className="status-dot" /> Bay 01
+              </span>
+              <h2>Orbital dock</h2>
               <button
                 type="button"
+                className="recenter"
                 onClick={() => bus.emit('bayResetView')}
-                style={{
-                  pointerEvents: 'auto',
-                  marginLeft: 12,
-                  background: '#10150dcc',
-                  color: '#9ea991',
-                  border: '1px solid #404b36',
-                  padding: '2px 7px',
-                  font: 'var(--fs-label) var(--mono)',
-                  letterSpacing: '0.06em',
-                  cursor: 'pointer'
-                }}
                 aria-label="Recenter the isometric field view"
               >
-                RECENTER
+                ⌖ Recenter
               </button>
             </div>
             <CockpitHud />
-            <div className="map-corner map-top-right">
-              {telemetry?.linked ?? 0} {noun(telemetry?.linked ?? 0, 'PROJECT')} CONNECTED
-            </div>
             <div
               ref={canvasParentRef}
               className="bay-canvas"
               aria-label="Interactive isometric bay. Use the crew and project controls for keyboard access."
             />
-            <div className="map-readout">
-              <span className="readout-cross" aria-hidden="true">
-                ⌖
-              </span>
-              <div>
-                {activeMission && <span className="eyebrow">MISSION IN PROGRESS</span>}
-                <strong>
-                  {activeMission
-                    ? `${activeMech?.name ?? 'Mech'} / ${STATUS_LABELS[activeMission.status]}`
-                    : 'Awaiting your orders, Commander.'}
-                </strong>
-                <p>
-                  {activeMission
-                    ? activeMission.taskPrompt
-                    : 'Drag a mech to a facility, or prepare a mission from the command panel.'}
-                </p>
-              </div>
-              {activeMission && (
-                <button className="secondary-action" onClick={() => setActiveTab('log')}>
-                  Live log ↗
+            <CommsFeed />
+          </div>
+          <div className="flight-strip">
+            <div className="flight-summary">
+              <span className="eyebrow">{activeMission ? 'On mission' : 'Crew roster'}</span>
+              {activeMission ? (
+                <button onClick={() => follow(activeMission.id)}>
+                  {activeMech?.name} · {STATUS_LABELS[activeMission.status]} ↗
                 </button>
+              ) : (
+                <span>Press 1 to 5 to select</span>
               )}
             </div>
-            <CommsFeed />
-            <div className="map-scale" aria-hidden="true">
-              <i />
-              <span>BAY 01 / LOCAL</span>
-            </div>
+            <TelemetryStrip telemetry={telemetry} />
           </div>
           <CrewRoster
             state={state}
@@ -499,15 +599,11 @@ function App(): React.JSX.Element {
 
         {/* Sidebar */}
         <aside className="command-sidebar" aria-label="Mission control">
-          <div className="sidebar-heading">
-            <div>
-              <h2>Mission control</h2>
+          {indexError && (
+            <div role="alert" className="save-note">
+              Review markers are only saved for this session.
             </div>
-            <span className="channel-icon" aria-hidden="true">
-              ⌁
-            </span>
-          </div>
-
+          )}
           <div className="sidebar-content">
             <div className="command-tabs" aria-label="Command views">
               <button
@@ -563,23 +659,36 @@ function App(): React.JSX.Element {
             {activeTab === 'operations' && state && (
               <MissionBoard
                 state={state}
+                key={inboxVisit}
                 selectedId={selectedCompanionId}
+                targetId={target?.id ?? ''}
+                onTarget={setTargetId}
+                filter={filter}
+                onFilter={setFilter}
+                reviewed={reviewed}
+                onSetup={() => setSettingsOpen(true)}
+                onLinkProject={linkFirstProject}
                 demo={demo}
                 onSelect={selectCompanion}
-                onDeploy={(companionId, facilityId) => {
-                  setDeployError(null)
-                  setPendingDeploy({ companionId, facilityId })
-                }}
-                onReview={(id) =>
-                  setDebriefQueue((queue) => [id, ...queue.filter((item) => item !== id)])
-                }
+                onDeploy={(companionId, facilityId) => prepare({ companionId, facilityId })}
+                onReview={setReviewId}
                 onFacility={(facilityId) => bus.emit('facilityClicked', { facilityId })}
                 onJournal={() => setActiveTab('journal')}
-                onLog={() => setActiveTab('log')}
+                onLog={follow}
               />
             )}
 
-            {activeTab === 'log' && (
+            {activeTab === 'log' && channelId && state && (
+              <MissionChannel
+                key={channelId}
+                id={channelId}
+                recent={missionLogs}
+                state={state}
+                onReview={() => setReviewId(channelId)}
+                onFleet={() => follow(null)}
+              />
+            )}
+            {activeTab === 'log' && !channelId && (
               <LogPane
                 logs={missionLogs}
                 deployments={deploymentInfo}
@@ -618,6 +727,13 @@ function App(): React.JSX.Element {
       </main>
 
       <HudFooter />
+      {commandOpen && state && !showStateNotice && !recoveryZombies?.length && (
+        <CommandPalette
+          commands={commandsFor(state, selectedCompanionId, target?.id ?? '', reviewed)}
+          onChoose={choose}
+          onClose={() => setCommandOpen(false)}
+        />
+      )}
 
       {recoveryZombies && recoveryZombies.length > 0 && (
         <CrashRecoveryModal zombies={recoveryZombies} onDismiss={() => setRecoveryZombies(null)} />
@@ -641,12 +757,41 @@ function App(): React.JSX.Element {
         />
       )}
 
-      {!otherModalOpen && debriefDeployment && debriefCompanion && debriefFacility && (
+      {!otherModalOpen && debriefDeployment && state && (
         <DebriefModal
+          key={debriefDeployment.id}
           deployment={debriefDeployment}
+          sharedPaths={sharedFiles(debriefDeployment, state.deployments, state.facilities)}
           companion={debriefCompanion}
           facility={debriefFacility}
-          onDismiss={() => setDebriefQueue((queue) => queue.slice(1))}
+          onLog={() => follow(debriefDeployment.id)}
+          retryHint={
+            !debriefFacility?.path
+              ? 'Original project is no longer linked.'
+              : !debriefCompanion?.cliAvailable
+                ? 'Set up this runtime before retrying.'
+                : 'This mech is on another mission.'
+          }
+          onRetry={
+            debriefCompanion &&
+            debriefFacility?.path &&
+            canDispatch(debriefCompanion, state.deployments)
+              ? () =>
+                  prepare({
+                    companionId: debriefCompanion.id,
+                    facilityId: debriefFacility.id,
+                    prompt: debriefDeployment.taskPrompt
+                  })
+              : undefined
+          }
+          reviewed={reviewed.has(debriefDeployment.id)}
+          onAcknowledge={() => acknowledge()}
+          onReopen={() => {
+            acknowledge(false, true)
+            openInbox()
+          }}
+          onNext={nextReview ? () => acknowledge(true) : undefined}
+          onDismiss={() => setReviewId(null)}
         />
       )}
 
@@ -660,10 +805,17 @@ function App(): React.JSX.Element {
             setPendingDeploy(null)
             return null
           }
+          const project = projectIds(facility.id, state.facilities)
           return (
             <DeployModal
               companion={companion}
               facility={facility}
+              initialPrompt={pendingDeploy.prompt}
+              demo={demo}
+              otherMissions={
+                state.deployments.filter((d) => isOpen(d.status) && project.has(d.facilityId))
+                  .length
+              }
               isLoading={deploying}
               error={deployError}
               onCancel={() => {
@@ -679,9 +831,10 @@ function App(): React.JSX.Element {
                     taskPrompt: prompt,
                     quickPromptUsed: quickPrompt
                   })
-                  .then(() => {
+                  .then(({ deploymentId }) => {
                     setPendingDeploy(null)
-                    setActiveTab('log')
+                    setFilter('All')
+                    follow(deploymentId)
                   })
                   .catch((e) => setDeployError(ipcErrorMessage(e)))
                   .finally(() => setDeploying(false))

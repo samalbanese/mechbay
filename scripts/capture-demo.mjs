@@ -208,9 +208,10 @@ async function choreograph(page, cursor) {
 
   const deployDialog = page
     .getByRole('dialog')
-    .filter({ hasText: /DEPLOY:/ })
+    .filter({ hasText: /New mission/ })
     .first()
   await deployDialog.waitFor({ state: 'visible', timeout: 8_000 })
+  await deployDialog.locator('summary').click()
   const exploreChip = deployDialog.getByRole('button', { name: /Explore quick prompt/i }).first()
   if (await exploreChip.isVisible().catch(() => false)) {
     log('Selecting the Explore quick prompt.')
@@ -225,10 +226,7 @@ async function choreograph(page, cursor) {
   }
 
   await delay(350)
-  const deployButton = deployDialog
-    .locator('button')
-    .filter({ hasText: /DEPLOY/ })
-    .last()
+  const deployButton = deployDialog.getByRole('button', { name: 'Deploy mission', exact: true })
   await deployButton.waitFor({ state: 'visible' })
   await cursor.moveToLocator(deployButton, 500)
   const deployCenter = await centerOf(deployButton)
@@ -253,6 +251,7 @@ async function choreograph(page, cursor) {
   await Promise.all([delay(26_000), driftTowardLog])
 
   log('Waiting for the mission debrief with real diff telemetry.')
+  await page.getByRole('button', { name: 'Review mission', exact: true }).click({ timeout: 45000 })
   const debrief = page
     .getByRole('dialog')
     .filter({ hasText: /MISSION DEBRIEF/ })

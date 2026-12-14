@@ -190,8 +190,12 @@ async function verifyReal(app: ElectronApplication, repo: string): Promise<void>
   assert.equal(mission.status, 'completed', 'the real mission must complete')
   assert.match(readFileSync(join(repo, 'hello.txt'), 'utf8'), /third line/)
 
-  // A completed mission opens its debrief on its own (App.tsx debriefQueue),
-  // and that dialog covers the sortie board, so wait for it, not a click.
+  // Reviews wait for the operator, even when the mission finishes in another tab.
+  await page.getByRole('button', { name: 'OPERATIONS', exact: true }).click()
+  await page
+    .getByRole('button', { name: /Review mission:/ })
+    .first()
+    .click()
   await page
     .getByRole('dialog', { name: /debrief/i })
     .waitFor({ state: 'visible', timeout: 15_000 })
