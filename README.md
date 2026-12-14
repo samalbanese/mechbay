@@ -65,7 +65,7 @@ npm install
 npm run demo
 ```
 
-Demo mode boots the bay with a built-in simulation runtime behind every mech. Drag any mech onto the seeded `reactor-control` facility: it walks over, streams a scripted mission log in that mech's voice, edits real files in a real git-initialized workspace, and returns with a Mission Debrief showing a genuine diff. Nothing downstream of the runner is mocked; demo mode swaps only the agent process itself. Your real bay state is untouched (demo persists to a separate store), and the HUD reads `SIMULATION ONLINE` so there's no confusion about which world you're in.
+Demo mode boots the bay with a built-in simulation runtime behind every mech. Drag any mech onto the seeded `reactor-control` facility: it walks over, streams a scripted mission log in that mech's voice, edits real files in a real git-initialized workspace, and returns with a Mission Debrief showing a genuine diff. Nothing downstream of the runner is mocked; demo mode swaps only the agent process itself. Your real bay state is untouched (demo persists to a separate store), and the HUD reads `SIMULATION` so there's no confusion about which world you're in.
 
 Have a real agent CLI installed? `npm run dev` and deploy for real.
 

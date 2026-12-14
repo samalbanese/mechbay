@@ -1,9 +1,11 @@
 // Cloudflare Workers static-asset config for the landing page.
 // The connected CI deploy runs `npx wrangler deploy`, which publishes the
-// pre-built site/ folder as-is, with no build step.
+// pre-built site/ folder as-is. Its only build step writes site/version.json
+// (the live commit, read by the project dashboard).
 {
   "name": "mechbay",
   "compatibility_date": "2026-07-18",
+  "build": { "command": "node scripts/write-version.mjs" },
   "assets": {
     "directory": "./site"
   },

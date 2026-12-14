@@ -22,6 +22,7 @@ export function RuntimeRaiseConfirm({
 }): React.JSX.Element {
   return (
     <div role="alert" aria-label="Confirm runtime switch" style={confirmStyle}>
+      {/* ui-smells-allow US2: queued missions also inherit this setting */}
       <p style={confirmTextStyle}>
         {raised === 'unenforced'
           ? `${runtimeLabel} controls its own permissions, so MechBay cannot limit what this mech does.`
@@ -30,10 +31,10 @@ export function RuntimeRaiseConfirm({
       </p>
       <span style={buttonRowStyle}>
         <button type="button" style={switchButtonStyle} disabled={pending} onClick={onConfirm}>
-          SWITCH ANYWAY
+          Switch anyway
         </button>
         <button type="button" style={cancelButtonStyle} disabled={pending} onClick={onCancel}>
-          CANCEL
+          Cancel
         </button>
       </span>
     </div>

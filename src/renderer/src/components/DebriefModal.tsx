@@ -46,15 +46,15 @@ function DebriefSummary({
     <div className="debrief-summary" aria-label="Change summary">
       <div>
         <strong>{files.toString().padStart(2, '0')}</strong>
-        <span>FILES CHANGED</span>
+        <span>Files changed</span>
       </div>
       <div>
         <strong>+{insertions}</strong>
-        <span>LINES ADDED</span>
+        <span>Lines added</span>
       </div>
       <div>
         <strong>−{deletions}</strong>
-        <span>LINES REMOVED</span>
+        <span>Lines removed</span>
       </div>
     </div>
   )
@@ -146,7 +146,6 @@ export function DebriefModal(props: {
       >
         <div className="debrief-banner">
           <div>
-            <div className="eyebrow">MISSION DEBRIEF / AFTER-ACTION REPORT</div>
             <h2 className="dialog-heading">
               {deployment.status === 'cancelled' ? 'Mission recalled.' : 'Objective complete.'}
             </h2>
@@ -164,26 +163,26 @@ export function DebriefModal(props: {
           ■ MISSION DEBRIEF / {props.companion.name.toUpperCase()} ←{' '}
           {props.facility.name.toUpperCase()}
         </div>
-        <div style={subtitleStyle}>AFTER-ACTION TELEMETRY</div>
+        <div style={subtitleStyle}>After-action telemetry</div>
 
         {deployment.diffStats && <DebriefSummary stats={deployment.diffStats} />}
 
         <dl style={detailListStyle}>
           <div style={detailRowStyle}>
-            <dt style={labelStyle}>TASK</dt>
+            <dt style={labelStyle}>Task</dt>
             <dd style={taskValueStyle}>{truncateTask(deployment.taskPrompt)}</dd>
           </div>
           <div style={detailRowStyle}>
-            <dt style={labelStyle}>DURATION</dt>
+            <dt style={labelStyle}>Duration</dt>
             <dd style={valueStyle}>{formatDuration(deployment)}</dd>
           </div>
           <div style={detailRowStyle}>
-            <dt style={labelStyle}>EXIT CODE</dt>
+            <dt style={labelStyle}>Exit code</dt>
             <dd style={valueStyle}>{deployment.exitCode ?? 'N/A'}</dd>
           </div>
           {deployment.autonomy !== undefined && (
             <div style={detailRowStyle}>
-              <dt style={labelStyle}>AUTONOMY</dt>
+              <dt style={labelStyle}>Autonomy</dt>
               <dd style={valueStyle}>
                 {deployment.autonomy === 'unenforced'
                   ? 'Not enforced'
@@ -194,14 +193,14 @@ export function DebriefModal(props: {
             </div>
           )}
           <div style={detailRowStyle}>
-            <dt style={labelStyle}>SUMMARY</dt>
+            <dt style={labelStyle}>Summary</dt>
             <dd style={summaryValueStyle}>{deployment.summary ?? 'Completed.'}</dd>
           </div>
         </dl>
 
         {deployment.permissionDenials?.length ? (
           <section aria-label="Blocked actions" className="debrief-blocked">
-            <h3>BLOCKED · needed approval</h3>
+            <h3>Blocked: needed approval</h3>
             <ul>
               {deployment.permissionDenials.map((label, i) => (
                 <li key={i}>
@@ -222,17 +221,17 @@ export function DebriefModal(props: {
           <div style={unavailableStyle}>File diff unavailable. The summary above says why.</div>
         ) : (
           <section aria-label="File changes">
-            <div style={tableLabelStyle}>FILE DELTA</div>
+            <div style={tableLabelStyle}>File delta</div>
             {visibleFiles.length === 0 ? (
-              <div style={emptyFilesStyle}>NO TRACKED OR UNTRACKED FILE CHANGES</div>
+              <div style={emptyFilesStyle}>No tracked or untracked file changes</div>
             ) : (
               <div style={tableWrapStyle}>
                 <table style={tableStyle}>
                   <thead>
                     <tr>
-                      <th style={pathHeaderStyle}>PATH</th>
-                      <th style={numberHeaderStyle}>+INS</th>
-                      <th style={numberHeaderStyle}>−DEL</th>
+                      <th style={pathHeaderStyle}>Path</th>
+                      <th style={numberHeaderStyle}>Added</th>
+                      <th style={numberHeaderStyle}>Removed</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -292,7 +291,7 @@ export function DebriefModal(props: {
                 disabled={exporting !== null}
                 onClick={() => void exportPatch('clipboard')}
               >
-                {exporting === 'clipboard' ? 'COPYING…' : 'COPY PATCH'}
+                {exporting === 'clipboard' ? 'Copying…' : 'Copy patch'}
               </button>
               <button
                 type="button"
@@ -300,7 +299,7 @@ export function DebriefModal(props: {
                 disabled={exporting !== null}
                 onClick={() => void exportPatch('file')}
               >
-                {exporting === 'file' ? 'SAVING…' : 'SAVE PATCH…'}
+                {exporting === 'file' ? 'Saving…' : 'Save patch…'}
               </button>
               {exportNote && (
                 <span
@@ -319,7 +318,7 @@ export function DebriefModal(props: {
             style={dismissButtonStyle}
             className="cta-sheen"
           >
-            ACKNOWLEDGED
+            Acknowledged
           </button>
         </div>
       </div>
@@ -361,7 +360,6 @@ const subtitleStyle: React.CSSProperties = {
   color: colors.cyan,
   fontSize: fontSize.small,
   fontWeight: 'bold',
-  letterSpacing: type.hudTracking,
   marginTop: 6,
   marginBottom: 16
 }
@@ -382,8 +380,7 @@ const detailRowStyle: React.CSSProperties = {
 const labelStyle: React.CSSProperties = {
   color: colors.amber,
   fontSize: fontSize.small,
-  fontWeight: 'bold',
-  letterSpacing: type.hudTracking
+  fontWeight: 'bold'
 }
 
 const valueStyle: React.CSSProperties = {
@@ -418,8 +415,7 @@ const tableLabelStyle: React.CSSProperties = {
   marginBottom: 6,
   color: colors.amber,
   fontSize: fontSize.small,
-  fontWeight: 'bold',
-  letterSpacing: type.hudTracking
+  fontWeight: 'bold'
 }
 
 const tableWrapStyle: React.CSSProperties = {
@@ -440,7 +436,6 @@ const pathHeaderStyle: React.CSSProperties = {
   borderBottom: `1px solid ${colors.borderHud}`,
   color: colors.textSecondary,
   fontSize: fontSize.small,
-  letterSpacing: type.hudTracking,
   textAlign: 'left'
 }
 
@@ -510,6 +505,5 @@ const dismissButtonStyle: React.CSSProperties = {
   fontFamily: 'inherit',
   fontSize: fontSize.body,
   fontWeight: 'bold',
-  letterSpacing: type.hudTracking,
   cursor: 'pointer'
 }

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "about": "A desktop app where coding agents are mechs: drop one on a project, give it a task, watch it work.",
+  "live": {
+    "url": "https://mechbay.samalbanese.com",
+    "public": true
+  },
+  "repo": "https://github.com/samalbanese/mechbay",
+  "demo": "live"
+}

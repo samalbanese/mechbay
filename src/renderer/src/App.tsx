@@ -351,7 +351,7 @@ function App(): React.JSX.Element {
   if (error) {
     return (
       <div style={shellStyle}>
-        <h1>⚙ MECHBAY · BOOT ERROR</h1>
+        <h1>MECHBAY BOOT ERROR</h1>
         <pre style={{ color: '#c44' }}>{error}</pre>
         {(state?.settings.crtOverlay ?? true) && <CrtOverlay />}
         {!bootDone && (
@@ -420,9 +420,6 @@ function App(): React.JSX.Element {
         <section className="bay-sector" aria-label="Command bay">
           <div className="bay-title-row">
             <div>
-              <div className="eyebrow">
-                TACTICAL OVERVIEW <span>/ SECTOR 01</span>
-              </div>
               <h2>
                 A place for your
                 <br className="compact-break" /> entire crew.
@@ -466,9 +463,7 @@ function App(): React.JSX.Element {
                 ⌖
               </span>
               <div>
-                <span className="eyebrow">
-                  {activeMission ? 'MISSION IN PROGRESS' : 'COMMAND LINK ESTABLISHED'}
-                </span>
+                {activeMission && <span className="eyebrow">MISSION IN PROGRESS</span>}
                 <strong>
                   {activeMission
                     ? `${activeMech?.name ?? 'Mech'} / ${STATUS_LABELS[activeMission.status]}`
@@ -506,7 +501,6 @@ function App(): React.JSX.Element {
         <aside className="command-sidebar" aria-label="Mission control">
           <div className="sidebar-heading">
             <div>
-              <span className="eyebrow">COMMAND CHANNEL</span>
               <h2>Mission control</h2>
             </div>
             <span className="channel-icon" aria-hidden="true">
