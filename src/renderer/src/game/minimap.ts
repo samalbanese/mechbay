@@ -11,8 +11,8 @@ import { renderScaleFor } from './render-resolution'
 const ORIGIN = { x: -60000, y: -60000 }
 
 /** Cockpit-radar phosphor (theme.ts `phosphor`) and its dim trace. */
-const PHOSPHOR = 0x7dff9a
-const PHOSPHOR_DIM = 0x2f6b3e
+const PHOSPHOR = 0x73e4f5
+const PHOSPHOR_DIM = 0x336279
 /** One radar sweep revolution. */
 const SWEEP_MS = 3600
 
@@ -43,7 +43,7 @@ export class Minimap {
     private readonly reducedMotion: () => boolean
   ) {
     this.camera = scene.cameras.add(0, 0, 10, 10, false, 'minimap')
-    this.camera.setBackgroundColor('rgba(4, 9, 5, 0.9)')
+    this.camera.setBackgroundColor('rgba(5, 17, 29, 0.83)')
     this.base = scene.add.graphics().setDepth(0)
     this.overlay = scene.add.graphics().setDepth(1)
     // Each camera only draws its own world: the main camera never renders

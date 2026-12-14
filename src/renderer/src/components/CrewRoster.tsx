@@ -27,12 +27,6 @@ export function CrewRoster({
 }): React.JSX.Element {
   return (
     <section className="crew-roster" aria-label="Mech crew">
-      <div className="section-caption">
-        <span>
-          <i className="tiny-cross">+</i> YOUR CREW
-        </span>
-        <span>SELECT A MECH TO COMMAND</span>
-      </div>
       <div className="crew-grid">
         {state?.companions.map((companion, index) => {
           const profile = CREW[companion.mechClass]
@@ -45,7 +39,7 @@ export function CrewRoster({
           const statLine = mission
             ? `→ ${missionFacility?.name ?? 'Objective'}`
             : record.sorties === 0
-              ? 'NO SORTIES YET'
+              ? ''
               : `${record.sorties} SORTIE${record.sorties === 1 ? '' : 'S'}${
                   record.successRate === null ? '' : ` · ${Math.round(record.successRate * 100)}%`
                 }`
@@ -61,6 +55,7 @@ export function CrewRoster({
                 mission ? `is-deployed mission-${mission.status}` : ''
               ].join(' ')}
               aria-pressed={selected}
+              aria-keyshortcuts={String(index + 1)}
               // The bay plays the pitched unit-select chirp when the selection
               // reaches it (BayScene.setSelectedCompanion), so no sound here.
               onClick={() => onSelect(companion.id)}
@@ -76,7 +71,7 @@ export function CrewRoster({
                 </span>
               )}
               <span className="crew-number">
-                0{index + 1} / {profile.code}
+                <kbd>{index + 1}</kbd> {profile.code}
                 {mission && (
                   <b className="crew-deployed-tag">
                     {mission.status === 'queued' ? 'QUEUED' : 'DEPLOYED'}

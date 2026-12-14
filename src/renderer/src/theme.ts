@@ -6,21 +6,21 @@
 export const colors = {
   // Backgrounds
   bg: '#0a0a0a',
-  bgPanel: '#141615',
-  bgPanelDark: '#0a0805',
-  bgHud: '#171916',
+  bgPanel: '#162331',
+  bgPanelDark: '#0a111b',
+  bgHud: '#101c2a',
   overlay: 'rgba(0, 0, 0, 0.75)',
 
   // Borders
-  border: '#2a2a2a',
-  borderHud: '#34372e',
+  border: '#354558',
+  borderHud: '#304255',
 
   // DeployModal-specific tokens (migrated from hardcoded constants)
-  bgPanelDarkAlt: '#0a0805', // was DARK_BG
-  borderHudAlt: '#2a2520', // was BORDER_COLOR
+  bgPanelDarkAlt: '#0a111b', // was DARK_BG
+  borderHudAlt: '#33485a', // was BORDER_COLOR
   textMutedAlt: '#888', // was TEXT_MUTED
   // 5:1 on the panels. Was #666 (3.2:1), too faint to read.
-  textDim: '#8a9080',
+  textDim: '#96a9bf',
   statusFailedLight: '#ff6b6b', // lighter shade for failed status
   statusFailedDark: '#c44', // darker shade for failed borders
 
@@ -28,14 +28,14 @@ export const colors = {
   orange: '#efa54b',
   orangeHover: '#ff7a1a',
   orangeGlow: 'rgba(232, 95, 0, 0.4)',
-  amber: '#efc36d',
+  amber: '#ffb655',
   amberGlow: 'rgba(255, 204, 51, 0.4)',
   amberTint: 'rgba(255, 204, 51, 0.08)',
-  cyan: '#91c7bc',
+  cyan: '#71e6ec',
   cyanGlow: 'rgba(0, 240, 255, 0.4)',
   cyanTint: 'rgba(0, 240, 255, 0.08)',
   // Cockpit instruments (MechWarrior HUD green) — matches --phosphor in command.css.
-  phosphor: '#7dff9a',
+  phosphor: '#83eafa',
 
   // Stream colors
   streamStdout: '#9dd98a',
@@ -43,10 +43,10 @@ export const colors = {
   streamSystem: '#ffcc33',
 
   // Text
-  textPrimary: '#ecece2',
-  textSecondary: '#abb0a3',
-  textMuted: '#919687',
-  textDark: '#929588',
+  textPrimary: '#eff5fb',
+  textSecondary: '#b5c7d8',
+  textMuted: '#a2b6c8',
+  textDark: '#9eb5cf',
 
   // Status colors
   statusQueued: '#ffcc33',

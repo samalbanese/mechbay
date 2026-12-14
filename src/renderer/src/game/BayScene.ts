@@ -69,10 +69,8 @@ declare global {
  * scales by renderScale so the world framing stays put while gaining
  * sharpness.
  */
-// Tuned up from 0.52 (Wave 7) so the diamond fills more of the frame — all
-// six seeded facilities (including the outermost, (13,3)/(3,13)/(13,13))
-// plus their labels still fit comfortably inside the default framing.
-const BASE_ZOOM = 0.6
+// Leave room for the front gantry and the instruments above the deck.
+const BASE_ZOOM = 0.51
 
 /**
  * Mech sheets come from scripts/sprite-forge.ts: 5 cells of 256×256 (idle,
@@ -460,7 +458,7 @@ export class BayScene extends Phaser.Scene {
     // and Windows commonly reports "reduce" (animation effects off) for users
     // who very much want to watch their mechs walk. Live-toggled via setState.
     this.reducedMotion = this.resolveReduceMotion()
-    this.cameras.main.setBackgroundColor('#101510')
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)')
     this.input.mouse?.disableContextMenu()
     // Frame the bay and match the camera zoom to the render resolution. Also
     // re-run it whenever the canvas is resized (window maximize, HiDPI change)
@@ -872,8 +870,8 @@ export class BayScene extends Phaser.Scene {
       for (let y = 0; y < GRID_H; y++) {
         const s = isoToScreen({ x, y })
         const tile = deckTile(x, y, GRID_W, GRID_H)
-        const baseAlpha = tile.variant === 'grate' ? 0.42 : 0.58
-        const shadeChannel = Math.round(200 * tile.shade)
+        const baseAlpha = tile.variant === 'grate' ? 0.36 : 0.54
+        const shadeChannel = Math.round(196 * tile.shade)
         this.add
           .image(s.x, s.y, 'ground')
           .setDisplaySize(TILE_W, TILE_H)
@@ -881,9 +879,9 @@ export class BayScene extends Phaser.Scene {
           .setAlpha(Math.min(1, baseAlpha * tile.shade))
           .setTint(
             Phaser.Display.Color.GetColor(
-              shadeChannel,
-              Math.round(shadeChannel * 0.93),
-              Math.round(shadeChannel * 0.72)
+              Math.round(shadeChannel * 0.6),
+              Math.round(shadeChannel * 0.86),
+              shadeChannel
             )
           )
 
@@ -894,7 +892,7 @@ export class BayScene extends Phaser.Scene {
           .image(s.x, s.y, 'hazard-stripe')
           .setDisplaySize(w, h)
           .setDepth(0.5)
-          .setAlpha(0.22)
+          .setAlpha(0.33)
         const maskShape = this.add.graphics()
         maskShape.fillStyle(0xffffff)
         maskShape.fillPoints(
@@ -911,7 +909,7 @@ export class BayScene extends Phaser.Scene {
       }
     }
     const perimeter = this.add.graphics().setDepth(1)
-    perimeter.lineStyle(2, 0xd1ba72, 0.5)
+    perimeter.lineStyle(3, 0xb4e6ff, 0.72)
     const corners = [
       { x: -0.5, y: -0.5 },
       { x: 15.5, y: -0.5 },
@@ -919,7 +917,7 @@ export class BayScene extends Phaser.Scene {
       { x: -0.5, y: 15.5 }
     ].map(isoToScreen)
     perimeter.strokePoints(corners, true)
-    perimeter.lineStyle(1, 0xbfd292, 0.22)
+    perimeter.lineStyle(1.5, 0x79c6de, 0.28)
     for (let i = 2; i < 16; i += 4) {
       const start = isoToScreen({ x: i, y: 0 })
       const end = isoToScreen({ x: i, y: 15 })
@@ -927,26 +925,47 @@ export class BayScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * A faint large-scale grid beyond the diamond, so the field reads as a
-   * hangar deck extending past the working area rather than floating in a
-   * void. Deliberately no solid fill: Scale.FIT letterboxes the canvas
-   * inside a wider frame, and an opaque apron would expose the canvas edge
-   * as a hard black box. The camera background matches the panel instead.
-   * Built once in create(): it doesn't depend on live state.
-   */
+  /** Solid deck under the translucent tiles. Both mirrored gantries use the
+   * tile projection, so the seams, light strips and piers move with the bay. */
   private buildApron(): void {
-    const g = this.add.graphics().setDepth(-2)
-    g.lineStyle(1, 0x2c3324, 0.12)
-    for (let i = -4; i <= GRID_W + 4; i += 4) {
-      const a = isoToScreen({ x: i, y: -4 })
-      const b = isoToScreen({ x: i, y: GRID_H + 4 })
-      g.lineBetween(a.x, a.y, b.x, b.y)
-      const c = isoToScreen({ x: -4, y: i })
-      const d = isoToScreen({ x: GRID_W + 4, y: i })
-      g.lineBetween(c.x, c.y, d.x, d.y)
+    const hull = this.add.graphics().setDepth(-2)
+    const top = isoToScreen({ x: -0.5, y: -0.5 })
+    const bottom = isoToScreen({ x: GRID_W - 0.5, y: GRID_H - 0.5 })
+    const width = (GRID_W * TILE_W) / 2
+    const height = (bottom.y - top.y) / 2
+    hull.fillStyle(0x1c3040)
+    hull.fillPoints(
+      [top, { x: width, y: top.y + height }, bottom, { x: -width, y: top.y + height }],
+      true
+    )
+    for (const side of [-1, 1]) {
+      const point = (t: number, drop: number): { x: number; y: number } => ({
+        x: (side * width * t) / GRID_W,
+        y: bottom.y - (height * t) / GRID_W + drop
+      })
+      function panel(a: number, b: number, y: number, h: number, color: number, alpha = 1): void {
+        hull.fillStyle(color, alpha)
+        hull.fillPoints([point(a, y), point(b, y), point(b, y + h), point(a, y + h)], true)
+      }
+      panel(0, GRID_W, 0, 72, 0x080f1d)
+      for (let i = 0; i < GRID_W; i++) {
+        const even = i % 2 === 0
+        panel(i + 0.025, i + 0.96, 3, 55, side > 0 ? 0x23374c : 0x354456)
+        panel(i + 0.07, i + 0.92, 13, 37, 0x0d1928)
+        panel(i + 0.1, i + 0.89, 16, 3, 0x435670)
+        panel(i + 0.04, i + 0.1, 4, 55, 0x64758b)
+        panel(i + 0.12, i + 0.87, 26, 7, even ? 0x7feaff : 0xffbb54)
+        panel(i + 0.11, i + 0.88, 21, 17, even ? 0x3bcfff : 0xff9241, 0.19)
+        panel(i + 0.14, i + 0.85, 41, 4, 0x2d465a)
+        panel(i + 0.02, i + 0.97, 58, 4, 0x304e62)
+        if (i % 4 === 0) {
+          panel(i, i + 0.32, 8, 76, 0x111c29)
+          panel(i + 0.04, i + 0.28, 14, 56, 0x3c5267)
+          panel(i + 0.07, i + 0.25, 20, 34, 0x182634)
+          panel(i + 0.07, i + 0.25, 60, 5, 0xffab49)
+        }
+      }
     }
-    this.apronLayer = g
   }
 
   /**
@@ -1127,7 +1146,7 @@ export class BayScene extends Phaser.Scene {
         sprite.setAlpha(0.45)
         const s = isoToScreen(companion.homeTile)
         const label = this.add
-          .text(s.x, s.y + 16, '⚠ NOT DEPLOYABLE', {
+          .text(s.x, s.y + 16, 'SETUP NEEDED', {
             fontSize: '21px',
             color: '#ff4444',
             fontFamily: type.mono,
@@ -1350,8 +1369,10 @@ export class BayScene extends Phaser.Scene {
     // Facility label below the sprite
     const label = this.add
       .text(s.x, s.y + FACILITY_DISPLAY_H * 0.3, name.toUpperCase(), {
-        fontSize: '26px',
-        color: '#e9d8a9',
+        fontSize: '25px',
+        backgroundColor: 'rgba(5,14,24,.8)',
+        padding: { x: 8, y: 3 },
+        color: '#ffcd75',
         fontFamily: 'IBM Plex Mono',
         fontStyle: 'normal',
         stroke: '#000',
@@ -1376,8 +1397,8 @@ export class BayScene extends Phaser.Scene {
     const wasLinked = sprite.getData('linked') as boolean | undefined
     sprite.setData('linked', linked)
     if (linked) sprite.clearTint()
-    else sprite.setTint(0xb9bcae)
-    label?.setColor(linked ? '#e9d8a9' : '#8d927f')
+    else sprite.setTint(0xc2d3e7)
+    label?.setColor(linked ? '#ffcd75' : '#b5cdde')
     if (wasLinked === false && linked && !this.reducedMotion) this.playStructureOnline(facilityId)
   }
 

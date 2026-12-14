@@ -1,5 +1,6 @@
 import './assets/main.css'
 import './assets/command.css'
+import './assets/orbit.css'
 import '@fontsource/barlow-condensed/latin-500.css'
 import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'

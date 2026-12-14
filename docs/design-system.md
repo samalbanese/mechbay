@@ -1,24 +1,22 @@
-# MechBay: Command Edition
+# MechBay orbital command center
 
-The original intent is a companion-oriented command bay for real local coding agents. The September 2026 interface makes the deployment loop legible without replacing the original isometric world, persistent personalities, or runner architecture.
+The isometric world and the working controls share the same mission state. Keep the five crew members and their assigned runtimes visible during dispatch, live work and review.
 
 ## Visual direction
 
-Aerospace instruments meet an industrial strategy-game command deck. Use olive-black panels, warm amber actions, subdued green status, condensed display typography, and the original mech/facility art. Avoid neon rainbow treatments, floating generic dashboard cards, invented telemetry, or decorative progress percentages.
+The deck floats above an original orbital panorama. A fixed background sits behind Phaser's transparent canvas. The deck surface, gantry and perimeter lights use the same tile projection. Keep the edges aligned during zoom and pan.
 
-- Background: #111610. Panel: #191f17. Raised control: #20271c.
-- Border: #33392f. Primary text: #ecece2. Secondary: #a5ac9e.
-- Primary action: #efc36d. Ready: #b2ce8c. Recon accent: #91c7bc.
-- Barlow Condensed 500/600/700 for display; Barlow 400/500/600 for reading; IBM Plex Mono 400/500 for instrumentation. Fonts ship locally with the app.
-- Square panels and controls. Borders carry structure; glow is reserved for field activity.
+- Use midnight blue panels, amber for orders and selection, cyan for instruments, mint for ready, coral for failures.
+- Barlow Condensed for names and numbers, Barlow for instructions, IBM Plex Mono for instruments and code. All ship locally.
+- Keep the simulation label visible. The simulation writes real files to the folder shown in the brief.
 
 ## Layout and behavior
 
-The command header is followed by an asymmetric field/control split. Keep the crew roster visible below the field. Operations is the default view, with a mission brief, recent sorties, and linked-project controls. Selecting a crew member updates both the dispatch form and the field selection. Personality and runtime editing live in Journal.
+Use 1 through 5 to select crew, Ctrl+N for a new brief and Ctrl+K to search. On Mac, Command also works. No selection launches a runner. Confirm with Deploy mission or Ctrl+Enter. Keep the brief editable on failure.
 
-Provide a button/select route for every essential canvas action. Deployment opens a task dialog; submitting starts the existing real IPC deployment flow. Preserve the prompt and expose errors if starting fails. Successful deployment switches to the live log. Completed reports can be reopened from the sortie board.
+Logs follow one run with a way back to the fleet. The review count covers all saved terminal missions without a review marker. Failed and blocked runs appear first in Review. Escape leaves the marker alone. Mark reviewed saves only an ID in local storage, with separate indexes for local and demo bays.
 
-Counts come from persisted state. A queued mech is assigned but does not consume an active slot. A completed report freezes its duration. Simulation must stay clearly labeled. Diffs reflect the working tree, may include existing changes, and exclude untracked/binary line totals.
+A return never takes focus. Provide a next action for failed, recalled and archived work. An editable retry requires an available mech and the original linked facility. A verification request rides in the task text. It does not certify the result. Diffs are against current project files and can contain other edits.
 
 ## Motion and resizing
 
@@ -31,7 +29,7 @@ The tactical field should feel like an RTS map, but every read-out comes from re
 - **Weight through timing.** Each chassis has a gait in `game/bay-animation.ts`: step time, bob, lean, roll, camera shake, and footstep sound. Heavier mechs walk slower, stride longer, and shake the camera; scouts skitter. Walks open with a short crouch-and-spool and end with a landing squash.
 - **Sprites** come from `npm run forge:sprites`: right-facing, feet on a shared baseline, sized by weight class. The sprite origin is the feet, so a mech's position is where it stands. `docs/art-brief.md` covers new frames.
 - **Command feedback.** Hover glows amber; selection glows cyan with an iso ring. Unit plates show callsign, rank chevrons, XP, and live status. Markers flag awaiting-input and queued mechs. Overlays keep a constant on-screen size at any zoom.
-- **Mission beats.** Deploy: target lock and a marching route line. Working: hologram ring, weld sparks, data link. Complete: light pillar and shockwave, then the debrief after 1.5 seconds. Failure: flash, sparks, debris, and a smoking hull with a blinking damage light.
+- **Mission beats.** Deploy: target lock and a marching route line. Working: hologram ring, weld sparks, data link. Complete: light pillar and shockwave, then the review count updates without a popup. Failure: flash, sparks, debris, and a smoking hull with a blinking damage light.
 - **Ambience** (radar sweep, haze, searchlights, rim chase, beacons) stays low-alpha, so glow still means activity.
 - **Reduced motion** (the in-app setting) removes all movement: no gait, dust, shake, sparks, sweep, or pulses. Status stays visible as static rings, markers, and plates.
 
@@ -39,7 +37,7 @@ The tactical field should feel like an RTS map, but every read-out comes from re
 
 The original inspiration is MechWarrior 2. Its signatures sit on top of the command deck, and the deck palette stays as it is. Everything here is an original take; no logos, audio, or art from the game are used.
 
-- **Phosphor green (`--phosphor`, `#7dff9a`) belongs to the cockpit instruments only:** the compass tape, computer callouts, the heat gauge, target boxes, the radar minimap, and wireframes. Amber still means orders and actions. Warnings turn amber and critical alerts turn red.
+- **Ice blue (`--phosphor`, `#81eaff`) highlights the instruments:** the compass tape, computer callouts, the heat gauge, target boxes, the radar minimap, and wireframes. Amber still means orders and actions. Warnings turn amber and critical alerts turn red.
 - **Cockpit computer** (`cockpit.ts`, `CockpitHud.tsx`): terse all-caps system callouts at the top of the field, one at a time, each with a data chirp. For example: TARGET LOCKED, LANCE AT CAPACITY, INPUT REQUIRED, OBJECTIVE COMPLETE, WARNING · UNIT DOWN, NAV POINT ONLINE, ALL UNITS STANDING BY. Every callout comes from a real state change. The mechs keep talking on the radio (comms feed); the computer speaks for the lance as a whole.
 - **Compass tape:** the selected mech's real heading. It updates when the mech sets off, and new selections show their last heading.
 - **Heat gauge:** active missions against the concurrency cap. It goes amber one slot from the cap and red at the cap.

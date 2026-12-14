@@ -1,3 +1,6 @@
+import { missionPrompt } from '../review'
+import { RUNTIME_NAMES, CREW } from '../crew'
+import { effectiveAutonomy, AUTONOMY_LABELS } from '../../../shared/autonomy'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sfx } from '../audio/sfx'
 import type { Companion, Facility } from '../../../shared/types'
@@ -22,6 +25,9 @@ interface DeployModalProps {
   facility: Facility
   onDeploy: (prompt: string, quickPrompt?: string) => void
   onCancel: () => void
+  initialPrompt?: string
+  demo?: boolean
+  otherMissions?: number
   isLoading?: boolean
   error?: string | null
 }
@@ -29,7 +35,10 @@ interface DeployModalProps {
 export function DeployModal(props: DeployModalProps): React.JSX.Element {
   const { companion, facility, onDeploy, onCancel, isLoading = false } = props
 
-  const [text, setText] = useState('')
+  const runtime = companion.runtime ?? companion.family
+  const level = effectiveAutonomy(runtime, companion.autonomy)
+  const [check, setCheck] = useState('')
+  const [text, setText] = useState(props.initialPrompt ?? '')
   const [activePromptId, setActivePromptId] = useState<string | null>(null)
   const [hoveredChip, setHoveredChip] = useState<string | null>(null)
   const [isHoveredDeploy, setIsHoveredDeploy] = useState(false)
@@ -68,8 +77,8 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
     const quickPromptLabel = activePromptId
       ? availablePrompts.find((p) => p.id === activePromptId)?.label
       : undefined
-    onDeploy(text.trim(), quickPromptLabel)
-  }, [canDeploy, text, activePromptId, availablePrompts, onDeploy])
+    onDeploy(missionPrompt(text, check), quickPromptLabel)
+  }, [canDeploy, text, check, activePromptId, availablePrompts, onDeploy])
 
   // Save focus on mount, restore on unmount
   useEffect(() => {
@@ -87,6 +96,7 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
   // stale closure. handleDeploy itself ignores the key while !canDeploy.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (e.isComposing || e.repeat || e.defaultPrevented) return
       if (e.key === 'Escape') {
         e.preventDefault()
         handleCancel()
@@ -112,9 +122,11 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
       if (e.key !== 'Tab') return
 
       // Recompute focusable elements on each keypress for dynamic content
-      const focusableElements = modal.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), textarea:not([disabled]), [href]:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
+      const focusableElements = [
+        ...modal.querySelectorAll<HTMLElement>(
+          'summary, button:not([disabled]), textarea:not([disabled]), [href]:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY')
       const firstElement = focusableElements[0]
       const lastElement = focusableElements[focusableElements.length - 1]
 
@@ -159,40 +171,34 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
 
   const getDeployButtonState = (): {
     style: React.CSSProperties
-    text: string
     title: string
   } => {
     if (isLoading) {
       return {
         style: deployButtonLoadingStyle,
-        text: 'DEPLOYING...',
         title: 'Deployment in progress'
       }
     }
     if (!cliAvailable) {
       return {
         style: deployButtonDisabledStyle,
-        text: '⚠ DEPLOY',
-        title: `${companion.family.toUpperCase()} CLI not found. Install it, then restart MechBay to deploy.`
+        title: `${RUNTIME_NAMES[runtime]} CLI not found. Install it, then restart MechBay to deploy.`
       }
     }
     if (!hasText) {
       return {
         style: deployButtonDisabledStyle,
-        text: '⚠ DEPLOY',
         title: 'Enter a task prompt to deploy'
       }
     }
     if (isHoveredDeploy) {
       return {
         style: deployButtonHoverStyle,
-        text: '⚙ DEPLOY',
         title: 'Ctrl+Enter to deploy'
       }
     }
     return {
       style: deployButtonIdleStyle,
-      text: '⚙ DEPLOY',
       title: 'Ctrl+Enter to deploy'
     }
   }
@@ -212,23 +218,54 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
       aria-labelledby="deploy-modal-title"
     >
       <div ref={modalRef} style={panelStyle} className="deploy-dialog holo-panel">
-        <div className="eyebrow">DEPLOYMENT AUTHORIZATION / BAY 01</div>
-        <h2 className="dialog-heading">Give your mech a mission.</h2>
+        <div className="brief-top">
+          <img src={CREW[companion.mechClass].image} alt="" />
+          <div>
+            <div className="eyebrow">
+              {props.demo ? 'Simulation' : 'Local agent'} ·{' '}
+              {props.initialPrompt ? 'Edit and retry' : 'New mission'}
+            </div>
+            <h2 className="dialog-heading" id="deploy-modal-title">
+              {companion.name} → {facility.name}
+            </h2>
+            <div>
+              {RUNTIME_NAMES[runtime]} {companion.model} ·{' '}
+              {props.demo
+                ? 'Simulated agent'
+                : level
+                  ? AUTONOMY_LABELS[level]
+                  : 'Agent controls permissions'}
+            </div>
+          </div>
+        </div>
+        <p className="brief-path">
+          {props.demo && (
+            <strong>
+              Simulation writes real files here
+              <br />
+            </strong>
+          )}
+          {facility.path || 'No folder linked'}
+        </p>
+        {Boolean(props.otherMissions) && (
+          <p className="shared-warning" role="status">
+            Another mission is assigned here. Edits and file changes may overlap.
+          </p>
+        )}
+        {!props.demo && level === 'full' && (
+          <p className="shared-warning">
+            Full access allows the agent to change files and run commands without asking.
+          </p>
+        )}
         {props.error && (
           <p role="alert" className="deploy-error">
             Deployment could not start: {props.error}
           </p>
         )}
-        {/* Header */}
         <div style={headerRowStyle}>
-          <div>
-            <div id="deploy-modal-title" style={headerStyle}>
-              DEPLOY: {companion.name.toUpperCase()} → {facility.name.toUpperCase()}
-            </div>
-            <div style={subheaderStyle}>
-              {companion.mechClass.toUpperCase()} · {companion.family} · {facility.facilityType}
-            </div>
-          </div>
+          <label className="field-label" htmlFor="order-text">
+            Mission objective
+          </label>
           {activePromptId && activePromptId !== 'custom' && (
             <button
               type="button"
@@ -246,42 +283,41 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
         {!cliAvailable && (
           <div style={bannerStyle} role="alert">
             <span style={bannerIconStyle}>⚠</span>
-            <span>
-              {companion.family.toUpperCase()} CLI NOT DETECTED · install and restart to deploy
-            </span>
+            <span>{RUNTIME_NAMES[runtime]} CLI NOT DETECTED · install and restart to deploy</span>
           </div>
         )}
 
-        {/* Quick prompt chips */}
-        <div style={chipsSectionStyle}>
-          <div style={chipLabelStyle}>QUICK PROMPTS</div>
-          <div style={chipRowStyle}>
-            {availablePrompts.map((prompt) => {
-              const isActive = activePromptId === prompt.id
-              const isHovered = hoveredChip === prompt.id
-              return (
-                <button
-                  key={prompt.id}
-                  type="button"
-                  onClick={() => handleChipClick(prompt)}
-                  onMouseEnter={() => setHoveredChip(prompt.id)}
-                  onMouseLeave={() => setHoveredChip(null)}
-                  style={getChipStyle(isActive, isHovered)}
-                  aria-pressed={isActive}
-                  aria-label={`${prompt.label} quick prompt`}
-                >
-                  {prompt.icon && <span style={chipIconStyle}>{prompt.icon}</span>}
-                  {prompt.label}
-                </button>
-              )
-            })}
+        <details className="templates">
+          <summary>Quick prompts · {availablePrompts.length}</summary>
+          <div style={chipsSectionStyle}>
+            <div style={chipRowStyle}>
+              {availablePrompts.map((prompt) => {
+                const isActive = activePromptId === prompt.id
+                const isHovered = hoveredChip === prompt.id
+                return (
+                  <button
+                    key={prompt.id}
+                    type="button"
+                    onClick={() => handleChipClick(prompt)}
+                    onMouseEnter={() => setHoveredChip(prompt.id)}
+                    onMouseLeave={() => setHoveredChip(null)}
+                    style={getChipStyle(isActive, isHovered)}
+                    aria-pressed={isActive}
+                    aria-label={`${prompt.label} quick prompt`}
+                  >
+                    {prompt.icon && <span style={chipIconStyle}>{prompt.icon}</span>}
+                    {prompt.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
-
+        </details>
         {/* Textarea */}
         <div style={textareaSectionStyle}>
           <textarea
             ref={textareaRef}
+            id="order-text"
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -290,13 +326,25 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
                 setActivePromptId('custom')
               }
             }}
-            placeholder="Describe the task for this deployment... (Ctrl+Enter to deploy)"
+            placeholder="Describe the task, constraints and how to check the result…"
             disabled={isLoading}
             style={textareaStyle}
             aria-label="Task prompt"
           />
         </div>
 
+        {!props.demo && (
+          <label className="verify-request">
+            How should the agent verify the work? <span>Optional · Sent with your task</span>
+            <input
+              type="text"
+              value={check}
+              disabled={isLoading}
+              onChange={(e) => setCheck(e.target.value)}
+              placeholder="For example, run the checkout tests and report failures"
+            />
+          </label>
+        )}
         {/* Action buttons */}
         <div style={actionRowStyle}>
           <button
@@ -321,7 +369,7 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
             title={deployState.title}
             aria-label="Deploy mission"
           >
-            {deployState.text}
+            {isLoading ? 'Deploying…' : 'Deploy mission'} <kbd>Ctrl ↵</kbd>
           </button>
         </div>
       </div>
@@ -363,19 +411,6 @@ const headerRowStyle: React.CSSProperties = {
   marginBottom: 12
 }
 
-const headerStyle: React.CSSProperties = {
-  fontSize: 14,
-  letterSpacing: '0.12em',
-  fontWeight: 'bold',
-  marginBottom: 4
-}
-
-const subheaderStyle: React.CSSProperties = {
-  fontSize: fontSize.small,
-  color: colors.textSecondary,
-  letterSpacing: '0.1em'
-}
-
 const resetButtonStyle: React.CSSProperties = {
   background: 'transparent',
   border: `1px solid ${colors.textDim}`,
@@ -410,14 +445,6 @@ const chipsSectionStyle: React.CSSProperties = {
   marginBottom: 16
 }
 
-const chipLabelStyle: React.CSSProperties = {
-  color: colors.amber,
-  fontSize: fontSize.small,
-  letterSpacing: '0.18em',
-  marginBottom: 8,
-  fontWeight: 'bold'
-}
-
 const chipRowStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -440,7 +467,7 @@ function getChipStyle(isActive: boolean, isHovered: boolean): React.CSSPropertie
     cursor: 'pointer',
     fontFamily: 'inherit',
     fontWeight: isActive ? 'bold' : 'normal',
-    borderRadius: 16,
+    borderRadius: 3,
     transition: 'all 0.15s ease',
     display: 'flex',
     alignItems: 'center',
@@ -464,13 +491,13 @@ const textareaSectionStyle: React.CSSProperties = {
 
 const textareaStyle: React.CSSProperties = {
   width: '100%',
-  minHeight: 120,
+  minHeight: 144,
   background: colors.bgPanelDark,
   color: colors.textPrimary,
   border: `1px solid ${colors.borderHud}`,
   borderLeft: `3px solid ${colors.orange}`,
   padding: 12,
-  fontFamily: '"Courier New", monospace',
+  fontFamily: type.mono,
   fontSize: 13,
   lineHeight: 1.5,
   resize: 'vertical',

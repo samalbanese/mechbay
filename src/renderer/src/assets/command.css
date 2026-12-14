@@ -175,13 +175,6 @@ input {
   min-height: 0;
   background: radial-gradient(ellipse at 45% 50%, #26332226, transparent 70%);
 }
-.bay-title-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  align-items: center;
-  padding-bottom: 23px;
-}
 .eyebrow {
   font: var(--fs-label)/1.5 var(--mono);
   color: var(--amber);
@@ -190,14 +183,6 @@ input {
 .eyebrow span {
   color: var(--dim);
   margin-left: 12px;
-}
-.bay-title-row h2 {
-  font: 500 clamp(27px, 2.65vw, 44px)/1.04 var(--display);
-  letter-spacing: 0.005em;
-  margin: 8px 0 0;
-}
-.compact-break {
-  display: none;
 }
 .telemetry-strip {
   display: flex;
@@ -257,81 +242,6 @@ input {
   inset: 24px 0 55px;
   overflow: hidden;
 }
-.map-corner {
-  position: absolute;
-  z-index: 2;
-  top: 18px;
-  font: var(--fs-label) var(--mono);
-  color: #9ea991;
-  letter-spacing: 0.06em;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  /* The bay canvas fills the panel, so zoomed in the floor runs under these. */
-  text-shadow: var(--map-halo);
-}
-.map-top-left {
-  left: 20px;
-}
-.map-top-left > span:last-child {
-  margin-left: 12px;
-  color: #78846c;
-}
-.map-top-right {
-  right: 20px;
-}
-.map-readout {
-  position: absolute;
-  bottom: 20px;
-  left: 22px;
-  right: 22px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  pointer-events: none;
-  text-shadow: var(--map-halo);
-}
-.map-readout > div {
-  min-width: 0;
-  max-width: 520px;
-}
-.map-readout .eyebrow {
-  font-size: var(--fs-label);
-  letter-spacing: 0.12em;
-  color: #b3c99a;
-}
-.map-readout strong {
-  display: block;
-  margin: 4px 0;
-  font: 500 14px var(--body);
-  color: #e0e5d6;
-}
-.map-readout p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin: 0;
-  color: #9ca98f;
-  font: var(--fs-small) var(--body);
-}
-.map-readout button {
-  pointer-events: auto;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-.readout-cross {
-  color: var(--amber);
-  font-size: 32px;
-}
-.map-scale {
-  position: absolute;
-  right: 20px;
-  bottom: 24px;
-  display: none;
-  color: var(--dim);
-  font: var(--fs-label) var(--mono);
-}
 .crew-roster {
   flex-shrink: 0;
   margin-top: 20px;
@@ -348,11 +258,6 @@ input {
 .section-caption > span:last-child {
   color: #7e8b72;
   font-size: var(--fs-label);
-}
-.tiny-cross {
-  color: var(--amber);
-  font-style: normal;
-  margin-right: 4px;
 }
 .crew-grid {
   display: grid;
@@ -460,26 +365,6 @@ input {
   border-left: 1px solid var(--line);
   background: #191f17;
 }
-.sidebar-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 26px 24px 23px;
-  flex-shrink: 0;
-}
-.sidebar-heading .eyebrow {
-  color: var(--dim);
-  font-size: var(--fs-label);
-}
-.sidebar-heading h2 {
-  font: 500 29px var(--display);
-  margin: 5px 0 0;
-}
-.channel-icon {
-  font-size: 38px;
-  font-family: var(--mono);
-  color: var(--amber);
-}
 .sidebar-content {
   flex: 1;
   min-height: 0;
@@ -530,12 +415,6 @@ input {
 .dispatch-panel h2 {
   font: 500 33px var(--display);
   margin: 15px 0 7px;
-}
-.dispatch-intro {
-  color: #b5beab;
-  font: 13px/1.6 var(--body);
-  margin: 0 0 19px;
-  max-width: 290px;
 }
 .field-label {
   display: block;
@@ -593,33 +472,10 @@ input {
 .text-action:hover {
   color: var(--amber);
 }
-.dispatch-hint {
-  color: #cfb991;
-  font: var(--fs-small)/1.5 var(--body);
-}
 .mission-section,
 .facility-section {
   padding: 20px 24px;
   border-bottom: 1px solid var(--line);
-}
-.mission-empty {
-  display: flex;
-  gap: 13px;
-  padding: 23px 0 3px;
-}
-.empty-reticle {
-  font-size: 28px;
-  line-height: 1;
-  color: #93a57a;
-}
-.mission-empty strong {
-  font: 500 var(--fs-body) var(--body);
-  color: #c5d0b8;
-}
-.mission-empty p {
-  margin: 6px 0 0;
-  font: var(--fs-small)/1.6 var(--body);
-  color: #9da991;
 }
 .mission-row-wrap {
   display: flex;
@@ -890,13 +746,7 @@ input {
   margin: 10px 0 0;
   font-size: 44px;
 }
-.debrief-check {
-  color: #c7dcb0;
-  border: 1px solid #72805f;
-  padding: 12px;
-  font-size: 24px;
-}
-/* Debrief export: the patch buttons sit left of ACKNOWLEDGED with the outcome beside them. */
+/* Group patch actions and their outcome together. */
 .debrief-export {
   display: flex;
   align-items: center;
@@ -940,12 +790,6 @@ input {
   font-size: var(--fs-label);
 }
 .crew-number {
-  font-size: var(--fs-label);
-}
-.map-corner {
-  font-size: var(--fs-label);
-}
-.map-readout .eyebrow {
   font-size: var(--fs-label);
 }
 .debrief-summary span {
@@ -1006,9 +850,6 @@ input {
   .telemetry-strip strong {
     font-size: 27px;
   }
-  .compact-break {
-    display: block;
-  }
   .command-state {
     display: none;
   }
@@ -1029,9 +870,6 @@ input {
     left: 11px;
     right: 11px;
   }
-  .map-readout p {
-    max-width: 390px;
-  }
   .footer-edition {
     display: none !important;
   }
@@ -1042,9 +880,6 @@ input {
   }
   .bay-sector {
     padding-top: 18px;
-  }
-  .bay-title-row {
-    padding-bottom: 16px;
   }
   .crew-card {
     height: 130px;
@@ -1060,13 +895,6 @@ input {
   }
   .crew-roster {
     margin-top: 14px;
-  }
-  .map-readout {
-    bottom: 14px;
-  }
-  .sidebar-heading {
-    padding-top: 20px;
-    padding-bottom: 20px;
   }
 }
 @media (max-width: 900px) {
@@ -1115,9 +943,6 @@ input {
   .command-tabs {
     padding-top: 5px;
   }
-  .map-readout p {
-    max-width: 500px;
-  }
 }
 @media (max-width: 520px) {
   .command-header {
@@ -1154,9 +979,6 @@ input {
     padding: 23px 14px 18px;
     min-height: auto;
   }
-  .bay-title-row h2 {
-    font-size: 32px;
-  }
   .telemetry-strip {
     gap: 10px;
     padding: 0;
@@ -1178,39 +1000,6 @@ input {
   }
   .bay-canvas {
     inset: 30px 0 65px;
-  }
-  .map-corner {
-    font-size: var(--fs-label);
-  }
-  .map-top-left {
-    left: 12px;
-  }
-  .map-top-right {
-    right: 12px;
-  }
-  .map-top-left > span:last-child {
-    display: none;
-  }
-  .map-readout {
-    left: 13px;
-    right: 13px;
-    gap: 9px;
-    bottom: 17px;
-  }
-  .map-readout strong {
-    font-size: var(--fs-body);
-  }
-  .map-readout p {
-    white-space: normal;
-    font-size: var(--fs-small);
-    max-width: 250px;
-    line-height: 1.5;
-  }
-  .readout-cross {
-    font-size: 26px;
-  }
-  .map-readout button {
-    display: none;
   }
   .crew-grid {
     display: flex;
@@ -1456,11 +1245,9 @@ input {
 .command-shell[data-boot='pending']
   :is(
     .command-header,
-    .bay-title-row,
+    .flight-strip,
     .bay-viewport,
-    .crew-roster .section-caption,
     .crew-card,
-    .sidebar-heading,
     .sidebar-content,
     .command-footer
   ) {
@@ -1469,11 +1256,9 @@ input {
 .command-shell[data-boot='revealed']
   :is(
     .command-header,
-    .bay-title-row,
+    .flight-strip,
     .bay-viewport,
-    .crew-roster .section-caption,
     .crew-card,
-    .sidebar-heading,
     .sidebar-content,
     .command-footer
   ) {
@@ -1483,20 +1268,14 @@ input {
 .command-header {
   --boot-delay: 0ms;
 }
-.bay-title-row {
+.flight-strip {
   --boot-delay: 60ms;
-}
-.sidebar-heading {
-  --boot-delay: 90ms;
 }
 .bay-viewport {
   --boot-delay: 110ms;
 }
 .sidebar-content {
   --boot-delay: 150ms;
-}
-.crew-roster .section-caption {
-  --boot-delay: 160ms;
 }
 .crew-card:nth-child(1) {
   --boot-delay: 190ms;
@@ -1961,41 +1740,6 @@ input {
   transform: translateY(1px);
 }
 
-/* Header: LINK lamp blinks on each real state broadcast; ticker rolls. */
-.link-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.link-lamp {
-  position: relative;
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: #56694a;
-}
-.link-lamp::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: #d9f0b8;
-  box-shadow: 0 0 6px #b2ce8c99;
-  opacity: 0;
-  animation: link-rx 520ms ease-out;
-}
-.header-ticker {
-  display: inline-block;
-  max-width: 320px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: #d7c592;
-}
-.header-ticker-item {
-  display: inline-block;
-  animation: ticker-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
 @keyframes tab-enter {
   from {
     opacity: 0;
@@ -2191,22 +1935,6 @@ input {
     transform: translateX(300%) skewX(-18deg);
   }
 }
-@keyframes link-rx {
-  0%,
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes ticker-in {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-}
-
 /* Smaller fields: narrower feed, and only the newest two calls stay up. */
 @media (max-width: 1200px), (max-height: 820px) {
   .comms-feed {

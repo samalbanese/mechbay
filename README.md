@@ -6,7 +6,7 @@
 
 _A BattleTech-inspired command bay for AI coding agents._
 
-MechBay is an Electron desktop app for deploying real coding agents as mech-class companions. Drag a mech onto an isometric facility that represents a real project directory, give it a task, and follow the live output in the command-bay HUD. When the mech returns, you read the exact diff it produced and can carry it anywhere as a patch.
+MechBay is an Electron desktop app for deploying real coding agents as mech-class companions. Drag a mech onto an isometric facility that represents a real project directory, give it a task, and follow the live output in the command-bay HUD. When the mech returns, open its report to inspect the changes in the project and export a patch.
 
 https://github.com/user-attachments/assets/c58885c0-5c88-4163-8e68-b06259d608d0
 
@@ -32,7 +32,17 @@ _MechBay Sortie: a 24-second trailer (with sound) cut from recordings of the rea
 
 ## Command Edition
 
-The bay now puts the whole crew and mission loop in view: a selectable five-mech roster, keyboard-accessible mission preparation, live fleet counts, a sortie board, project controls, and debriefs you can reopen after a mission returns. The industrial command deck pairs the original isometric world with locally bundled Barlow and IBM Plex typography.
+The orbital bay keeps the crew, project and mission status in view. Finished missions wait in **Review** so a new result never interrupts a draft. Open a report to inspect the changes, read that run’s log or edit the original task for a retry.
+
+| Shortcut | Action |
+| --- | --- |
+| 1 through 5 | Select a mech |
+| Ctrl+K | Find a command, mech, project, mission or changed file |
+| Ctrl+N | Prepare a mission for the selected mech and project |
+| Ctrl+Enter | Confirm the open brief and dispatch |
+| Escape | Close a draft or leave a report pending |
+
+Use Command in place of Ctrl on Mac. The review inbox puts failed and blocked runs first. **Mark reviewed** saves a local marker, which you can undo with **Return to inbox**. Review markers leave project files untouched.
 
 ![MechBay command deck with crew roster and mission control](docs/screenshot-bay.png)
 
@@ -65,7 +75,9 @@ npm install
 npm run demo
 ```
 
-Demo mode boots the bay with a built-in simulation runtime behind every mech. Drag any mech onto the seeded `reactor-control` facility: it walks over, streams a scripted mission log in that mech's voice, edits real files in a real git-initialized workspace, and returns with a Mission Debrief showing a genuine diff. Nothing downstream of the runner is mocked; demo mode swaps only the agent process itself. Your real bay state is untouched (demo persists to a separate store), and the HUD reads `SIMULATION ONLINE` so there's no confusion about which world you're in.
+Look for **SIMULATION ONLINE** and choose **Research Lab · demo-facility** on a fresh bay. This folder contains the sample `reactor-control` project. The agents are simulated, but they edit real files in whichever folder you select. Keep the sample folder selected for a practice run.
+
+Press **1** to pick Atlas, then **Ctrl+N**. Enter a task and press **Ctrl+Enter** to dispatch. Follow the scripted log and click **Review mission** when it finishes. Select a file to see the actual changes. Demo mode saves its own bay separately.
 
 Have a real agent CLI installed? `npm run dev` and deploy for real.
 
@@ -77,7 +89,7 @@ Have a real agent CLI installed? `npm run dev` and deploy for real.
 - Runs up to three deployments at once. Missions you send while every slot is busy wait in line and start in the order you sent them.
 - Lets you cancel a waiting mission or recall a running one at any time. Recall ends the agent and every program it started, and closing MechBay does the same for every mission.
 - Lets you choose how much each mech may do: Read only, Edit files, or Full. Claude Code and Codex enforce the level through their own permission flags; a level a runtime cannot enforce is shown disabled, never faked.
-- Captures a Mission Debrief after every run: changed files, insertions, deletions, and a built-in diff viewer. Click any changed file to read the exact lines the agent added and removed, new files included. Copy the whole mission as one patch, or save it as a `.patch` file that `git apply` accepts, to carry the changes to another checkout or attach them to a review.
+- Keeps a report for every run. In Git projects, inspect changed files, additions and deletions. Copy the changes as one patch, or save a `.patch` file to carry to another checkout.
 - Renders a living bay: a hangar deck with hazard-striped landing pads, power conduits pulsing data between linked facilities, a radar sweep from the command center, drifting haze, sweeping searchlights, and a clickable minimap. Scroll to zoom, drag empty ground or the minimap to pan, and hit **RECENTER** to snap back.
 - Moves like an RTS: each mech walks with its own gait (the Atlas stomps and shakes the camera, the Locust skitters), with footfall dust, landing squash, and contact shadows. Hover and selection glows, unit plates with callsign, rank, and live status, and markers for mechs awaiting input or queued all come from real state.
 - Plays deploy cinematics: drop-target lock-on while you drag, a target reticle and marching route line for the walk, a hologram ring, weld sparks, and a data link while the mech works, a light pillar and shockwave when it succeeds, and an explosion and a smoking hull when it goes down.
@@ -216,7 +228,9 @@ $env:MECHBAY_HERMES_CMD = "opencode {PROMPT}"
 
 ## Mission Debrief, souls, and memory
 
-When a mech returns, MechBay runs a git diff in that facility and opens a **MISSION DEBRIEF** modal with file-level change stats. Select any file in the delta table to open its patch inline: added and removed lines with old and new line numbers, including files the agent created from scratch. A check-mark speech bubble appears over the returning mech, and the outcome is written to that mech's `memory.md` and counted toward its service record.
+Open **Review** to see pending reports or use **Ctrl+K** to find a previous task. Click a file in **File Delta** to inspect the changes. **View log** shows that mission’s output. **Edit and retry** opens a draft with the original task. The outcome also goes into the mech’s `memory.md` and service record.
+
+**Check shared work before exporting.** The report lists the paths captured when a mission ended. The viewer and export read the current files against the starting commit. Other edits can appear, including changes made after the mission. MechBay warns before dispatch when another mission is using the same folder, then highlights matching paths in overlapping reports. These warnings cannot tell you who made each edit.
 
 **COPY PATCH** puts the whole mission on the clipboard as one unified diff, and **SAVE PATCH…** writes it to a `.patch` file named after the mech, the project and the time. The file opens with a plain-text header (mech, project, task, baseline commit, completion time) that `git apply` and `patch -p1` skip, then one `diff --git` section per changed file. New files are marked as created from `/dev/null`, binary files get git's own marker, and a file too large to export in full is named in the header so you know the patch is partial.
 
@@ -253,6 +267,7 @@ npm run dev          # start Electron with hot reload
 npm run demo         # start in demo mode: every mech deployable, no API keys
 npm run smoke:electron    # build, boot the app in an isolated profile, check sandbox and layout
 npm run verify:missions   # build, then drive real missions through the app and save screenshots
+node --experimental-strip-types scripts/check-flight.ts # after build, check keyboard dispatch and review in a temporary demo profile
 npm run capture:demo # record docs/demo.gif automatically (Playwright + ffmpeg)
 npm run capture:portfolio # build, verify the mission loop, capture screenshots, and refresh all project media
 npm run render:social     # re-render the link-preview card from the current screenshot and fonts

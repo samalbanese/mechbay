@@ -69,7 +69,7 @@ try {
     }
     await page.waitForTimeout(900)
     await page.getByRole('button', { name: 'Prepare deployment' }).click()
-    const dialog = page.getByRole('dialog').filter({ hasText: 'DEPLOY:' })
+    const dialog = page.getByRole('dialog').filter({ hasText: 'New mission' })
     await dialog
       .getByRole('textbox', { name: 'Task prompt' })
       .fill('Survey the reactor controls and document the telemetry calibration.')
@@ -88,6 +88,9 @@ try {
     await page.screenshot({ path: join(output, 'mechbay-operations.png') })
     await page.getByRole('button', { name: 'LIVE LOG', exact: true }).click()
     const debrief = page.getByRole('dialog').filter({ hasText: 'MISSION DEBRIEF' })
+    await page
+      .getByRole('button', { name: 'Review mission', exact: true })
+      .click({ timeout: 45000 })
     await debrief.waitFor({ timeout: 45000 })
     const result = await page.evaluate(() =>
       window.__mechbayState?.deployments.find((d) => d.status === 'completed')
@@ -99,7 +102,7 @@ try {
     await page.waitForTimeout(800)
     await page.screenshot({ path: join(output, 'mechbay-debrief.png') })
     await page.waitForTimeout(2800)
-    await debrief.getByRole('button', { name: 'ACKNOWLEDGED' }).click()
+    await debrief.getByRole('button', { name: 'MARK REVIEWED' }).click()
     await page.getByRole('button', { name: 'OPERATIONS', exact: true }).click()
     await page.waitForTimeout(800)
     await page.screenshot({ path: join(output, 'mechbay-results.png') })
@@ -116,7 +119,7 @@ try {
         () => window.__mechbayState?.companions.find((c) => c.name === 'Raven-Prime')?.id
       )
     )
-    await page.getByRole('button', { name: /Inspect RVN personality/ }).click()
+    await page.getByRole('button', { name: 'Mech profile ↗' }).click()
     await page.screenshot({ path: join(output, 'mechbay-journal.png') })
     await page.getByRole('button', { name: 'OPERATIONS', exact: true }).click()
     await page.getByRole('button', { name: '02 Research Lab Browse' }).click()

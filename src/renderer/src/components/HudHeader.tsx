@@ -1,35 +1,6 @@
-import { useEffect, useState } from 'react'
 import type { AppState } from '../../../shared/types'
 import { lanceHeat } from '../cockpit'
-import { fleetTelemetry, STATUS_LABELS } from '../operations'
 import { concurrencyCap } from '../../../shared/mission-queue'
-
-const TICKER_INTERVAL_MS = 4000
-
-/**
- * Rotating header readouts. Every entry is read straight from persisted
- * state: counts, the newest finished sortie, and any mech waiting on input.
- */
-function tickerItems(state: AppState | null): string[] {
-  if (!state) return []
-  const telemetry = fleetTelemetry(state)
-  const name = (companionId: string): string =>
-    state.companions.find((c) => c.id === companionId)?.name.toUpperCase() ?? 'ARCHIVED MECH'
-  const items: string[] = state.deployments
-    .filter((d) => d.status === 'awaiting-input')
-    .map((d) => `${name(d.companionId)} NEEDS INPUT`)
-  items.push(`${String(telemetry.queued).padStart(2, '0')} QUEUED`)
-  items.push(`${telemetry.linked} PROJECT${telemetry.linked === 1 ? '' : 'S'} LINKED`)
-  const finished = state.deployments
-    .filter((d) => ['completed', 'failed', 'cancelled'].includes(d.status))
-    .sort((a, b) => (b.completedAt ?? b.startedAt) - (a.completedAt ?? a.startedAt))[0]
-  if (finished) {
-    items.push(
-      `LAST SORTIE ${name(finished.companionId)} · ${STATUS_LABELS[finished.status].toUpperCase()}`
-    )
-  }
-  return items
-}
 
 /**
  * Cockpit-style heat gauge for the lance: one segment per concurrency slot,
@@ -66,6 +37,9 @@ export function HudHeader({
   state,
   demo,
   notSaving,
+  onCommand,
+  onInbox,
+  reviewCount,
   onBulkImportClick,
   onSettingsClick
 }: {
@@ -73,21 +47,12 @@ export function HudHeader({
   demo: boolean
   /** The saved bay is read-only or its last write failed. */
   notSaving?: boolean
+  onCommand: () => void
+  reviewCount: number
+  onInbox: () => void
   onBulkImportClick: () => void
   onSettingsClick: () => void
 }): React.JSX.Element {
-  const items = tickerItems(state)
-  const [tick, setTick] = useState(0)
-  // Count state broadcasts so the LINK lamp blinks on each real update.
-  const [link, setLink] = useState({ state, received: 0 })
-  if (link.state !== state) setLink({ state, received: link.received + 1 })
-
-  useEffect(() => {
-    const timer = setInterval(() => setTick((value) => value + 1), TICKER_INTERVAL_MS)
-    return () => clearInterval(timer)
-  }, [])
-
-  const tickerText = items.length > 0 ? items[tick % items.length] : null
   return (
     <header className="command-header">
       <div className="brand-lockup">
@@ -99,9 +64,7 @@ export function HudHeader({
         <div>
           <h1>
             MECH<span>BAY</span>
-            <sup> / 01</sup>
           </h1>
-          <p>AGENT OPERATIONS COMMAND</p>
         </div>
       </div>
       <div className="command-state">
@@ -120,23 +83,32 @@ export function HudHeader({
         )}
         <span className="header-separator">/</span>
         <LanceGauge state={state} />
-        <span className="header-separator">/</span>
-        <span className="link-indicator" title="Blinks when the bay receives a state update">
-          <i key={link.received} className="link-lamp" aria-hidden="true" />
-          LINK
-        </span>
-        {tickerText && (
-          <>
-            <span className="header-separator">/</span>
-            <span className="header-ticker" aria-live="off">
-              <span key={`${tick}:${tickerText}`} className="header-ticker-item">
-                {tickerText}
-              </span>
-            </span>
-          </>
-        )}
       </div>
+      <button className="command-launch" onClick={onCommand} aria-label="Search commands">
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="6" />
+          <path d="m12 12 6 6" />
+        </svg>
+        <span>Find or dispatch</span>
+        <kbd>Ctrl K</kbd>
+      </button>
       <nav aria-label="Bay configuration">
+        <button
+          className="inbox-indicator"
+          onClick={onInbox}
+          data-unread={reviewCount > 0}
+          aria-live="polite"
+        >
+          Review <b>{reviewCount}</b>
+        </button>
         <button className="secondary-action" onClick={onBulkImportClick}>
           + Import projects
         </button>
