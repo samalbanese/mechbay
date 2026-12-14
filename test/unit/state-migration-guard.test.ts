@@ -1,14 +1,22 @@
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import path from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import Store from 'electron-store'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StateManager } from '../../src/main/state-manager'
-import { CURRENT_SCHEMA_VERSION, type AppStateV2 } from '../../src/main/state-migrations'
+import { LogStore, prepareLogStore } from '../../src/main/log-store'
+import {
+  CURRENT_SCHEMA_VERSION,
+  migrateV2ToV3,
+  type AppStateV2
+} from '../../src/main/state-migrations'
 import { computeServiceRecord } from '../../src/renderer/src/service-record'
 import type { Deployment } from '../../src/shared/types'
 import { JsonFileStore } from '../helpers/json-file-store'
 
 const FIXTURE = path.join(__dirname, '../fixtures/state/v2-mechbay-1.4.0.json')
+
+vi.mock('electron', () => ({ default: {} }))
 
 describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
   let dir: string
@@ -58,6 +66,43 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
     const found = backups('v2')
     expect(found).toHaveLength(1)
     expect(readFileSync(path.join(dir, found[0])).equals(original)).toBe(true)
+  })
+
+  it('guards the v1.4.0 upgrade using the production electron-store class', () => {
+    const store = new Store({ name: 'mechbay-state', cwd: dir })
+    const manager = new StateManager(store, dir)
+    const before = fixtureState()
+    expect(manager.getState().version).toBe(CURRENT_SCHEMA_VERSION)
+    expect(manager.getHealth()).toEqual({ ok: true })
+    expect(manager.startedFresh()).toBe(false)
+    expect(manager.getState().facilities.map((f) => [f.id, f.name, f.path])).toEqual(
+      before.facilities.map((f) => [f.id, f.name, f.path])
+    )
+    expect(manager.getState().deployments.map((d) => [d.id, d.status, d.summary])).toEqual(
+      before.deployments.map((d) => [d.id, d.status, d.summary])
+    )
+    for (const companion of before.companions) {
+      expect(computeServiceRecord(companion.id, manager.getState().deployments)).toEqual(
+        computeServiceRecord(companion.id, before.deployments as unknown as Deployment[])
+      )
+    }
+    expect(manager.takeLegacyLogChunks()).toEqual(before.logChunks)
+    const saved = store.get('state') as { version: number; logChunks: unknown[] }
+    expect(saved.version).toBe(CURRENT_SCHEMA_VERSION)
+    expect(saved.logChunks).toEqual(before.logChunks)
+    const found = backups('v2')
+    expect(found).toHaveLength(1)
+    expect(readFileSync(path.join(dir, found[0])).equals(original)).toBe(true)
+  })
+
+  it('names the backup when old logs could not be moved out of the save', () => {
+    const manager = new StateManager(new JsonFileStore(file), dir)
+    manager.noteLegacyLogsNotMoved()
+    manager.noteLegacyLogsNotMoved()
+    const health = manager.getHealth()
+    const backup = path.join(dir, backups('v2')[0])
+    expect(health).toEqual({ ok: true, notice: expect.stringContaining(backup) })
+    expect(health.ok && health.notice?.split(backup)).toHaveLength(2)
   })
 
   it('leaves the original byte-identical when a migration fails, even after the app changes state', () => {
@@ -122,18 +167,17 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
     const line = { id: 'u1', deploymentId: 'M1', timestamp: 1, stream: 'stdout', text: 'old' }
     saved.state.logChunks = [line]
     writeFileSync(file, JSON.stringify(saved))
-    const withLogs = readFileSync(file)
     const manager = new StateManager(new JsonFileStore(file), dir)
     expect(manager.takeLegacyLogChunks()).toEqual([line])
     expect(manager.getState()).not.toHaveProperty('logChunks')
     const rewritten = JSON.parse(readFileSync(file, 'utf8')) as { state: Record<string, unknown> }
-    expect(rewritten.state).not.toHaveProperty('logChunks')
-    const found = backups('v3-logs')
-    expect(found).toHaveLength(1)
-    expect(readFileSync(path.join(dir, found[0])).equals(withLogs)).toBe(true)
+    expect(rewritten.state.logChunks).toEqual([line])
+    expect(backups('v3-logs')).toEqual([])
+    manager.confirmLegacyLogsMoved([])
+    expect(JSON.parse(readFileSync(file, 'utf8')).state).not.toHaveProperty('logChunks')
   })
 
-  it('leaves a development schema 3 save untouched when it cannot back it up first', () => {
+  it('resumes schema 3 logs without requiring another backup', () => {
     rmSync(file)
     new StateManager(new JsonFileStore(file), dir)
     const saved = JSON.parse(readFileSync(file, 'utf8')) as { state: Record<string, unknown> }
@@ -147,15 +191,73 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
         throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
       }
     })
-    expect(manager.takeLegacyLogChunks()).toEqual([])
+    expect(manager.takeLegacyLogChunks()).toEqual(saved.state.logChunks)
     expect(readFileSync(file).equals(withLogs)).toBe(true)
-    expect(manager.getHealth()).toEqual({ ok: true })
+    expect(manager.getHealth()).toMatchObject({
+      ok: true,
+      notice: expect.stringContaining('mission logs')
+    })
   })
 
   it('reports a fresh bay when there was no saved file', () => {
     rmSync(file)
     const manager = new StateManager(new JsonFileStore(file), dir)
     expect(manager.startedFresh()).toBe(true)
+  })
+
+  describe.each([2, 3])('damaged schema %s startup', (version) => {
+    it.each([
+      ['facility tile', { facilities: [{ tile: null }] }],
+      ['null facility', { facilities: [null] }],
+      ['null deployment', { deployments: [null] }],
+      ['companion home tile', { companions: [{ id: 'c1', homeTile: null }] }]
+    ])('opens a fresh bay and keeps one backup for an invalid %s', (_label, damage) => {
+      writeFileSync(file, JSON.stringify({ state: { ...fixtureState(), version, ...damage } }))
+      const damaged = readFileSync(file)
+      const manager = new StateManager(new JsonFileStore(file), dir)
+      expect(manager.getHealth()).toMatchObject({
+        ok: true,
+        freshBay: true,
+        notice: expect.any(String)
+      })
+      expect(manager.getState().companions).toHaveLength(5)
+      expect(manager.sweepZombieDeployments()).toEqual([])
+      const found = backups('unreadable')
+      expect(found).toHaveLength(1)
+      expect(readFileSync(path.join(dir, found[0])).equals(damaged)).toBe(true)
+      expect(readdirSync(dir).filter((name) => name.includes('-backup-'))).toHaveLength(1)
+    })
+  })
+
+  it('opens read-only when an unexpected repair error escapes migration validation', () => {
+    const manager = new StateManager(new JsonFileStore(file), dir, {
+      migrations: {
+        2: (input) => {
+          const migrated = migrateV2ToV3(input)
+          const tile = migrated.facilities[0].tile
+          let reads = 0
+          migrated.facilities[0].tile = {
+            get x() {
+              if (reads++ > 0) throw new Error('unexpected repair failure')
+              return tile.x
+            },
+            y: tile.y
+          }
+          return migrated
+        }
+      }
+    })
+    expect(manager.getHealth()).toMatchObject({ ok: false, reason: 'migration-failed' })
+    manager.updateState((s) => ({ ...s }))
+    expect(readFileSync(file).equals(original)).toBe(true)
+  })
+
+  it('opens read-only when cloning a migration input unexpectedly throws', () => {
+    const store = new JsonFileStore(file)
+    store.get = () => ({ ...fixtureState(), unexpected: () => {} })
+    const manager = new StateManager(store, dir)
+    expect(manager.getHealth()).toMatchObject({ ok: false, reason: 'migration-failed' })
+    expect(readFileSync(file).equals(original)).toBe(true)
   })
 
   it('never writes when the saved file cannot be read', () => {
@@ -181,5 +283,69 @@ describe('migration guard (Phase 0 Track B done criterion, S7)', () => {
       reason: 'migration-failed',
       message: expect.stringContaining('ENOSPC')
     })
+  })
+
+  it('keeps every legacy line across writes and restarts until the import is confirmed', () => {
+    const chunks = fixtureState().logChunks
+    const first = new StateManager(new JsonFileStore(file), dir)
+    expect(first.takeLegacyLogChunks()).toEqual(chunks)
+    first.updateState((s) => ({ ...s, settings: { ...s.settings, concurrencyCap: 5 } }))
+    const saved = JSON.parse(readFileSync(file, 'utf8')).state
+    expect(saved.version).toBe(3)
+    expect(saved.logChunks).toEqual(chunks)
+    const second = new StateManager(new JsonFileStore(file), dir)
+    expect(second.takeLegacyLogChunks()).toEqual(chunks)
+    second.confirmLegacyLogsMoved([])
+    expect(JSON.parse(readFileSync(file, 'utf8')).state).not.toHaveProperty('logChunks')
+    expect(second.getState()).not.toHaveProperty('logChunks')
+    expect(second.getHealth()).toEqual({ ok: true })
+    expect(new StateManager(new JsonFileStore(file), dir).takeLegacyLogChunks()).toEqual([])
+  })
+
+  it('keeps only failed missions pending and repeats the notice on the next launch', () => {
+    const failedId = fixtureState().logChunks[0].deploymentId
+    const remaining = fixtureState().logChunks.filter((c) => c.deploymentId === failedId)
+    const first = new StateManager(new JsonFileStore(file), dir)
+    first.takeLegacyLogChunks()
+    first.confirmLegacyLogsMoved([failedId])
+    first.updateState((s) => ({ ...s }))
+    expect(JSON.parse(readFileSync(file, 'utf8')).state.logChunks).toEqual(remaining)
+    const second = new StateManager(new JsonFileStore(file), dir)
+    expect(second.takeLegacyLogChunks()).toEqual(remaining)
+    expect(second.getHealth()).toMatchObject({
+      ok: true,
+      notice: expect.stringContaining('mission logs')
+    })
+  })
+
+  it('retains logs and a notice after the startup catch has already taken the handoff', () => {
+    const manager = new StateManager(new JsonFileStore(file), dir)
+    manager.takeLegacyLogChunks()
+    manager.noteLegacyLogsNotMoved()
+    expect(manager.takeLegacyLogChunks()).toEqual([])
+    expect(manager.getHealth()).toMatchObject({
+      ok: true,
+      notice: expect.stringContaining('mission logs')
+    })
+    expect(new StateManager(new JsonFileStore(file), dir).takeLegacyLogChunks()).toEqual(
+      fixtureState().logChunks
+    )
+  })
+
+  it('retries safely after confirming logs succeeds but saving the confirmation fails', () => {
+    const store = new JsonFileStore(file)
+    const manager = new StateManager(store, dir)
+    const set = store.set.bind(store)
+    store.set = () => {
+      throw Object.assign(new Error('locked'), { code: 'EPERM' })
+    }
+    prepareLogStore(new LogStore({ dir: path.join(dir, 'logs') }), manager)
+    expect(manager.getHealth()).toMatchObject({ ok: true, writeError: 'EPERM' })
+    expect(JSON.parse(readFileSync(file, 'utf8')).state.logChunks).toEqual(fixtureState().logChunks)
+    store.set = set
+    const restarted = new StateManager(new JsonFileStore(file), dir)
+    prepareLogStore(new LogStore({ dir: path.join(dir, 'logs') }), restarted)
+    expect(restarted.getHealth()).toEqual({ ok: true })
+    expect(JSON.parse(readFileSync(file, 'utf8')).state).not.toHaveProperty('logChunks')
   })
 })

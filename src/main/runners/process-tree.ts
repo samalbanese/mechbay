@@ -1,6 +1,8 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'child_process'
 import path from 'path'
 
+export const WINDOWS_STOP_WAIT_MS = 5000
+
 export interface KillTreeDeps {
   platform?: NodeJS.Platform
   spawnProcess?: typeof nodeSpawn
@@ -54,9 +56,10 @@ export async function killProcessTree(child: ChildProcess, deps: KillTreeDeps = 
   // more than MechBay's own child, so they are never acted on.
   if (pid === undefined || !Number.isInteger(pid) || pid <= 1 || !isRunning(child)) return
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
-  const waitMs = deps.waitMs ?? 10_000
+  const platform = deps.platform ?? process.platform
+  const waitMs = deps.waitMs ?? (platform === 'win32' ? WINDOWS_STOP_WAIT_MS : 10_000)
 
-  if ((deps.platform ?? process.platform) === 'win32') {
+  if (platform === 'win32') {
     let killer: ChildProcess | undefined
     let taskkillFinished = false
     const taskkillDone = new Promise<void>((resolve) => {
@@ -97,6 +100,7 @@ export async function killProcessTree(child: ChildProcess, deps: KillTreeDeps = 
       } catch {
         // already gone
       }
+      killChildOnly(child)
     }
     return
   }

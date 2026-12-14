@@ -14,11 +14,19 @@ import {
 } from './bay-animation'
 import { canvasPointToPage } from './bay-layout'
 import { computeDeploymentActions } from './deployment-transitions'
-import { deckTile, conduitPath, clampZoom, clampPan, panBounds } from './bay-environment'
+import {
+  deckTile,
+  conduitPath,
+  clampZoom,
+  clampPan,
+  panBounds,
+  panToKeepPoint
+} from './bay-environment'
 import { FX, generateFxTextures } from './fx-textures'
 import { Minimap, type MinimapBlip } from './minimap'
 import { headingFromDelta } from '../cockpit'
 import { textResolutionForZoom } from './text-resolution'
+import { BASE_VIEW_H, BASE_VIEW_W, renderScaleFor } from './render-resolution'
 
 import atlasSheetUrl from '../../../../assets/mechs/sheets/atlas.png?url'
 import marauderSheetUrl from '../../../../assets/mechs/sheets/marauder.png?url'
@@ -55,14 +63,12 @@ declare global {
 }
 
 /**
- * Logical design viewport the camera framing was tuned against, and the
- * camera zoom at that framing. The Phaser game is actually created at
- * (BASE_VIEW × renderScale) so the canvas renders at the window's true
- * device-pixel resolution (see applyResolution) — the zoom scales by the
- * same factor so the world framing stays put while gaining sharpness.
+ * Camera zoom at the logical design viewport (BASE_VIEW, render-resolution.ts)
+ * the framing was tuned against. The Phaser game is actually created at the
+ * bay panel's true device-pixel size (see applyResolution), and the zoom
+ * scales by renderScale so the world framing stays put while gaining
+ * sharpness.
  */
-const BASE_VIEW_W = 1100
-const BASE_VIEW_H = 640
 // Tuned up from 0.52 (Wave 7) so the diamond fills more of the frame — all
 // six seeded facilities (including the outermost, (13,3)/(3,13)/(13,13))
 // plus their labels still fit comfortably inside the default framing.
@@ -157,6 +163,12 @@ const FACILITY_SOURCE_H = 896
 
 /** Depth for overlays that must read above every mech and building. */
 const OVERLAY_DEPTH = 5000
+/**
+ * Facility names draw above every mech and building (those sort by screen y,
+ * up to about 1200) so a mech working at a facility never hides its name,
+ * and below the HUD overlays.
+ */
+const FACILITY_LABEL_DEPTH = 2000
 
 const hex = (value: string): number => Phaser.Display.Color.HexStringToColor(value).color
 const AMBER = hex(colors.amber)
@@ -211,6 +223,8 @@ export class BayScene extends Phaser.Scene {
   private smokeEmitters = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>()
   private crackleTimers = new Map<string, Phaser.Time.TimerEvent>()
   private damageLights = new Map<string, Phaser.GameObjects.Image>()
+  /** The one-shot click that recovers a downed mech, so it can be removed. */
+  private recoverHandlers = new Map<string, () => void>()
   private unavailableLabels = new Map<string, Phaser.GameObjects.Text>()
   private completionBubbles = new Set<Phaser.GameObjects.Container>()
 
@@ -400,7 +414,9 @@ export class BayScene extends Phaser.Scene {
       this.buildAtmosphere()
       this.buildRadar()
     }
-    for (const [id, link] of this.dataLinks) this.startDataLink(id, link.facilityId)
+    // A snapshot: startDataLink deletes and re-adds the entry, which a live
+    // Map loop would visit again forever.
+    for (const [id, link] of [...this.dataLinks]) this.startDataLink(id, link.facilityId)
     for (const [facilityId] of [...this.holoRings]) {
       this.stopHoloRing(facilityId)
       this.startHoloRing(facilityId)
@@ -515,13 +531,14 @@ export class BayScene extends Phaser.Scene {
 
   /**
    * Keep the world framing identical across displays while rendering at the
-   * canvas's true device-pixel resolution. The Phaser game is created at
-   * (BASE_VIEW × renderScale), so the WebGL backing store matches the real
-   * pixels of a large or HiDPI window instead of a fixed 1100×640 raster that
-   * Scale.FIT then upscales into blur. Because the viewport grew by
-   * renderScale, the camera zoom grows by the same factor to show the exact
-   * same slice of the world — text and sprites gain resolution, the framing
-   * does not move.
+   * canvas's true device-pixel resolution. The Phaser game is created at the
+   * bay panel's own aspect and device-pixel size, so the WebGL backing store
+   * matches the real pixels of a large or HiDPI window instead of a fixed
+   * 1100×640 raster that Scale.FIT then upscales into blur (or letterboxes
+   * inside the wide panel). renderScale is how far the base view grew to fit
+   * inside it, and the camera zoom grows by the same factor to show at least
+   * the same slice of the world — text and sprites gain resolution, the
+   * framing does not move.
    */
   private applyResolution(): void {
     this.applyCameraTransform()
@@ -536,7 +553,7 @@ export class BayScene extends Phaser.Scene {
    * the two never fight over the camera transform.
    */
   private applyCameraTransform(): void {
-    const renderScale = this.scale.gameSize.width / BASE_VIEW_W
+    const renderScale = renderScaleFor(this.scale.gameSize.width, this.scale.gameSize.height)
     const zoom = BASE_ZOOM * renderScale * this.userZoom
     this.cameras.main.setZoom(zoom)
     this.syncLabelResolution(zoom)
@@ -578,19 +595,18 @@ export class BayScene extends Phaser.Scene {
       'wheel',
       (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
         const camera = this.cameras.main
-        const before = camera.getWorldPoint(pointer.x, pointer.y)
         const nextZoom = clampZoom(this.userZoom - Math.sign(dy) * 0.1)
         if (nextZoom === this.userZoom) return
+        const fromZoom = camera.zoom
         this.userZoom = nextZoom
-        this.userPan = clampPan(this.userPan, panBounds(this.userZoom, BASE_VIEW_W, BASE_VIEW_H))
         this.applyCameraTransform()
-
-        // Re-derive the world point under the cursor at the new zoom and
-        // nudge pan by the difference, so the point the user was hovering
-        // stays fixed on screen instead of the zoom recentering on the diamond.
-        const after = camera.getWorldPoint(pointer.x, pointer.y)
+        // Keep the point the user was hovering fixed on screen. Worked out
+        // from the zoom, not camera.getWorldPoint: Phaser rebuilds the camera
+        // matrix only before it draws, so a second read here still sees the
+        // old zoom and the correction comes out as zero.
+        const offset = { x: pointer.x - camera.width / 2, y: pointer.y - camera.height / 2 }
         this.userPan = clampPan(
-          { x: this.userPan.x + (before.x - after.x), y: this.userPan.y + (before.y - after.y) },
+          panToKeepPoint(this.userPan, offset, fromZoom, camera.zoom),
           panBounds(this.userZoom, BASE_VIEW_W, BASE_VIEW_H)
         )
         this.applyCameraTransform()
@@ -1343,7 +1359,7 @@ export class BayScene extends Phaser.Scene {
         resolution: textResolutionForZoom(this.cameras.main.zoom)
       })
       .setOrigin(0.5)
-      .setDepth(500)
+      .setDepth(FACILITY_LABEL_DEPTH)
     this.facilityLabels.set(facilityId, label)
     this.buildFacilityFoundation(facilityId, tile)
   }
@@ -2754,6 +2770,8 @@ export class BayScene extends Phaser.Scene {
   applyDeadInField(companionId: string): void {
     const sprite = this.mechSprites.get(companionId)
     if (!sprite) return
+    // A mech can fail again before anyone clicks it: one set of effects each.
+    this.clearDeadInField(companionId)
 
     sprite.setTint(0x666666)
     sprite.setAlpha(0.7)
@@ -2815,12 +2833,14 @@ export class BayScene extends Phaser.Scene {
     // pointerdown for recovery also means a stray drag attempt on a dead
     // mech can't accidentally both snap-home AND walk-home.
     this.input.setDraggable(sprite, false)
-    sprite.once('pointerdown', () => {
+    const recover = (): void => {
       this.clearDeadInField(companionId)
       sfx.play('power-up', { pan: this.panFor(sprite.x) })
       const companion = this.state?.companions.find((c) => c.id === companionId)
       if (companion) void this.walkTo(companionId, companion.homeTile)
-    })
+    }
+    this.recoverHandlers.set(companionId, recover)
+    sprite.once('pointerdown', recover)
   }
 
   private clearDeadInField(companionId: string): void {
@@ -2843,6 +2863,13 @@ export class BayScene extends Phaser.Scene {
       this.tweens.killTweensOf(warning)
       warning.destroy()
       this.damageLights.delete(companionId)
+    }
+    // A mech stood up some other way must not keep a stale recovery click,
+    // or selecting it mid-mission would walk it home.
+    const recover = this.recoverHandlers.get(companionId)
+    if (recover) {
+      sprite?.off('pointerdown', recover)
+      this.recoverHandlers.delete(companionId)
     }
   }
 
@@ -3378,6 +3405,8 @@ export class BayScene extends Phaser.Scene {
     for (const action of actions) {
       switch (action.kind) {
         case 'walk-to-facility': {
+          // Sent out again from the panel while downed: it stands back up.
+          this.clearDeadInField(action.companionId)
           const facility = next.facilities.find((candidate) => candidate.id === action.facilityId)
           if (facility) {
             void this.walkTo(action.companionId, this.facilityStandTile(facility.tile), {

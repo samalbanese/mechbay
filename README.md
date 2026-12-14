@@ -1,7 +1,7 @@
 # MechBay
 
-[![CI](https://github.com/relaywright/mechbay/actions/workflows/ci.yml/badge.svg)](https://github.com/relaywright/mechbay/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/relaywright/mechbay?label=download)](https://github.com/relaywright/mechbay/releases/latest)
+[![CI](https://github.com/samalbanese/mechbay/actions/workflows/ci.yml/badge.svg)](https://github.com/samalbanese/mechbay/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/samalbanese/mechbay?label=download)](https://github.com/samalbanese/mechbay/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-efc36d.svg)](LICENSE)
 
 _A BattleTech-inspired command bay for AI coding agents._
@@ -38,7 +38,7 @@ The bay now puts the whole crew and mission loop in view: a selectable five-mech
 
 ## Download
 
-Grab the installer for your platform from the [latest release](https://github.com/relaywright/mechbay/releases/latest):
+Grab the installer for your platform from the [latest release](https://github.com/samalbanese/mechbay/releases/latest):
 
 | Platform | File                                                                                 |
 | -------- | ------------------------------------------------------------------------------------ |
@@ -59,7 +59,7 @@ Prefer to build it yourself? The next section runs it from source.
 You don't need any agent CLI installed to feel the loop:
 
 ```bash
-git clone https://github.com/relaywright/mechbay.git
+git clone https://github.com/samalbanese/mechbay.git
 cd mechbay
 npm install
 npm run demo
@@ -135,7 +135,7 @@ explicit in-app choice.
 Requirements: Node.js 22+, npm, and git on `PATH` (git powers Mission Debrief). MechBay runs on Windows, macOS, and Linux; it is developed on Windows. Install at least one runtime from the table above.
 
 ```bash
-git clone https://github.com/relaywright/mechbay.git
+git clone https://github.com/samalbanese/mechbay.git
 cd mechbay
 npm install
 npm run dev
@@ -200,6 +200,8 @@ the runtime's own login, an environment variable, or an encrypted key saved in
 - **Catapult-Prime / Gemini:** install Gemini CLI so `gemini` runs from a terminal.
 - **Raven-Prime / Kimi:** MechBay runs the bundled `scripts/kimi_fireworks.py` wrapper. It needs `python` on `PATH` and a Fireworks key. The wrapper gives Kimi a full agentic tool loop, and MechBay enables its `--narrate` mode automatically so Raven's `▸ INTENT` and `◆ FINDINGS` thought cards stream into the live log.
 - **Locust-Prime / bring your own agent:** set `MECHBAY_HERMES_CMD` to any CLI command line. If it contains `{PROMPT}`, MechBay substitutes the task there. Otherwise it pipes the task prompt to the command's standard input. If the command line also contains `{MODEL}`, MechBay substitutes the model override there when one is set; if no override is set, the `{MODEL}` token is dropped cleanly (and if the command line has no `{MODEL}` placeholder at all, any model override is simply ignored).
+
+Use a command installed on `PATH` or an absolute executable path for `MECHBAY_HERMES_CMD`; a relative path such as `./agent` is not accepted.
 
 For example, in PowerShell before starting MechBay:
 

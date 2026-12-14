@@ -1,6 +1,11 @@
 import { EventEmitter } from 'events'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { isRunning, killProcessTree } from '../../src/main/runners/process-tree'
+import {
+  isRunning,
+  killProcessTree,
+  WINDOWS_STOP_WAIT_MS
+} from '../../src/main/runners/process-tree'
+import { MISSION_SHUTDOWN_BUDGET_MS } from '../../src/main/mission-registry'
 
 type FakeChild = EventEmitter & {
   pid: number | undefined
@@ -91,6 +96,37 @@ describe('killProcessTree', () => {
       waitMs: 20
     })
     expect(killer.kill).toHaveBeenCalled()
+    expect(child.kill).toHaveBeenCalled()
+  })
+
+  it('ends a hung taskkill and its direct child after the default five-second Windows limit', async () => {
+    vi.useFakeTimers()
+    const child = fakeChild()
+    const killer = Object.assign(new EventEmitter(), { kill: vi.fn() })
+    let settled = false
+    const done = killProcessTree(child as never, {
+      platform: 'win32',
+      spawnProcess: vi.fn(() => killer) as never
+    }).then(() => {
+      settled = true
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(killer.kill).not.toHaveBeenCalled()
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(killer.kill).toHaveBeenCalledTimes(1)
+      expect(child.kill).toHaveBeenCalledTimes(1)
+      expect(settled).toBe(true)
+    } finally {
+      await vi.advanceTimersByTimeAsync(10_000)
+      await done
+    }
+  })
+
+  it('keeps the Windows stop limit below the eight-second quit budget', () => {
+    expect(MISSION_SHUTDOWN_BUDGET_MS).toBe(8000)
+    expect(WINDOWS_STOP_WAIT_MS).toBeLessThan(MISSION_SHUTDOWN_BUDGET_MS)
   })
 
   it('signals the process group on POSIX, then forces it after the grace period', async () => {

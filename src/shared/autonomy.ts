@@ -10,6 +10,10 @@ export type AutonomyLevel = 'read' | 'edit' | 'full'
 export const AUTONOMY_LEVELS: readonly AutonomyLevel[] = ['read', 'edit', 'full']
 export const DEFAULT_AUTONOMY: AutonomyLevel = 'edit'
 
+export function isAutonomyLevel(value: unknown): value is AutonomyLevel {
+  return typeof value === 'string' && (AUTONOMY_LEVELS as readonly string[]).includes(value)
+}
+
 export const AUTONOMY_LABELS: Record<AutonomyLevel, string> = {
   read: 'Read only',
   edit: 'Edit files',
@@ -17,7 +21,7 @@ export const AUTONOMY_LABELS: Record<AutonomyLevel, string> = {
 }
 
 export const AUTONOMY_HINTS: Record<AutonomyLevel, string> = {
-  read: 'Can look through the project. The CLI blocks any change to files.',
+  read: 'Can look through the project. The CLI blocks any change to project files.',
   edit: 'Can change files in the project. Anything that needs more access is blocked.',
   full: 'Can change files and run any command without asking. Use it only on projects you can restore.'
 }
@@ -67,7 +71,7 @@ export function effectiveAutonomy(
 ): AutonomyLevel | null {
   const support = autonomySupport(runtime)
   if (!support.enforced) return null
-  if (support.available[level]) return level
+  if (isAutonomyLevel(level) && support.available[level]) return level
   return AUTONOMY_LEVELS.find((l) => support.available[l]) ?? null
 }
 

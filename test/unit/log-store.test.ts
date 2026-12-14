@@ -282,13 +282,121 @@ describe('LogStore', () => {
       }
     ]
     const store = new LogStore({ dir })
-    expect(store.importLegacy(legacy)).toBe(2)
-    expect(store.importLegacy(legacy)).toBe(0)
+    expect(store.importLegacy(legacy).lines).toBe(2)
+    expect(store.importLegacy(legacy).lines).toBe(0)
     const history = await store.history(ID)
     expect(history.map((e) => [e.seq, e.text, e.thoughtKind])).toEqual([
       [1, 'old line 1', undefined],
       [2, 'old idea', 'intent']
     ])
+  })
+
+  it('rewrites a partial legacy log with every expected entry', async () => {
+    const chunks = [1, 2, 3].map((i) => ({
+      id: `u${i}`,
+      deploymentId: ID,
+      timestamp: i,
+      stream: 'stdout' as const,
+      text: `line ${i}`
+    }))
+    const first = { ...chunks[0], id: `${ID}:1`, seq: 1 }
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n{"id":"cut')
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(chunks)).toEqual({ lines: 3, failed: 0, failedMissionIds: [] })
+    expect((await store.history(ID)).map((e) => [e.seq, e.text])).toEqual([
+      [1, 'line 1'],
+      [2, 'line 2'],
+      [3, 'line 3']
+    ])
+  })
+
+  it('does not mistake the right number of unrelated lines for a complete import', async () => {
+    const chunks = [1, 2].map((i) => ({
+      id: `u${i}`,
+      deploymentId: ID,
+      timestamp: i,
+      stream: 'stdout' as const,
+      text: `line ${i}`
+    }))
+    writeFileSync(
+      path.join(dir, `${ID}.jsonl`),
+      chunks
+        .map((c) => JSON.stringify({ ...c, id: `${ID}:1`, seq: 1, text: 'unrelated' }))
+        .join('\n') + '\n'
+    )
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(chunks).lines).toBe(2)
+    expect((await store.history(ID)).map((e) => e.text)).toEqual(['line 1', 'line 2'])
+  })
+
+  it('keeps a complete imported log and any later lines intact', () => {
+    const store = new LogStore({ dir })
+    const chunks = [
+      { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'old' }
+    ]
+    store.importLegacy(chunks)
+    store.append(ID, { stream: 'system', text: 'later' })
+    store.close(ID)
+    const before = readFileSync(path.join(dir, `${ID}.jsonl`))
+    expect(store.importLegacy(chunks)).toEqual({ lines: 0, failed: 0, failedMissionIds: [] })
+    expect(readFileSync(path.join(dir, `${ID}.jsonl`)).equals(before)).toBe(true)
+  })
+
+  it('keeps a partial log pending when Windows refuses its replacement', () => {
+    const file = path.join(dir, `${ID}.jsonl`)
+    writeFileSync(file, '{"id":"cut')
+    const openSync = vi.fn(realFs.openSync)
+    const store = new LogStore({
+      dir,
+      fs: {
+        ...realFs,
+        openSync,
+        renameSync: () => {
+          throw Object.assign(new Error('locked'), { code: 'EPERM' })
+        }
+      }
+    })
+    const chunk = {
+      id: 'u1',
+      deploymentId: ID,
+      timestamp: 1,
+      stream: 'stdout' as const,
+      text: 'old'
+    }
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
+    expect(readFileSync(file, 'utf8')).toBe('{"id":"cut')
+    expect(openSync).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
+  })
+
+  it('reports an unreadable existing log as pending instead of trusting its name', () => {
+    writeFileSync(path.join(dir, `${ID}.jsonl`), 'locked')
+    const store = new LogStore({
+      dir,
+      fs: {
+        ...realFs,
+        readFileSync: () => {
+          throw new Error('EBUSY')
+        }
+      }
+    })
+    const chunk = {
+      id: 'u1',
+      deploymentId: ID,
+      timestamp: 1,
+      stream: 'stdout' as const,
+      text: 'old'
+    }
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
+  })
+
+  it('prunes abandoned import temporary files even for kept missions', () => {
+    writeFileSync(path.join(dir, `${ID}.jsonl`), 'saved')
+    writeFileSync(path.join(dir, `${ID}.jsonl.tmp`), 'partial')
+    writeFileSync(path.join(dir, 'OTHER.jsonl.tmp'), 'partial')
+    writeFileSync(path.join(dir, 'odd name.jsonl.tmp'), 'keep')
+    expect(new LogStore({ dir }).prune([ID])).toBe(2)
+    expect(readdirSync(dir).sort()).toEqual([`${ID}.jsonl`, 'odd name.jsonl.tmp'].sort())
   })
 
   it('skips schema 2 log chunks whose mission id could leave the log folder', () => {
@@ -300,7 +408,7 @@ describe('LogStore', () => {
       stream: 'stdout' as const,
       text: 'x'
     }
-    expect(store.importLegacy([bad])).toBe(0)
+    expect(store.importLegacy([bad]).lines).toBe(0)
     expect(readdirSync(dir)).toEqual([])
   })
 
@@ -315,7 +423,7 @@ describe('LogStore', () => {
     }
     const store = new LogStore({ dir, fs: fs as never })
     const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
-    expect(store.importLegacy([chunk])).toBe(1)
+    expect(store.importLegacy([chunk]).lines).toBe(1)
     expect(writes.map((f) => path.basename(f))).toEqual([`${ID}.jsonl.tmp`])
     expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
   })
@@ -329,9 +437,97 @@ describe('LogStore', () => {
     }
     const store = new LogStore({ dir, fs: fs as never })
     const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
-    expect(store.importLegacy([chunk])).toBe(1)
+    expect(store.importLegacy([chunk]).lines).toBe(1)
     expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
     expect((await store.history(ID)).map((e) => e.text)).toEqual(['x'])
+  })
+
+  it('removes a half-written log when the rename is refused and the direct write runs out of space', () => {
+    const fs = {
+      ...realFs,
+      renameSync: vi.fn(() => {
+        throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+      }),
+      writeFileSync: vi.fn(
+        (file: realFs.PathOrFileDescriptor, data: string, options?: realFs.WriteFileOptions) => {
+          if (typeof file === 'number') {
+            // The direct write to the opened log: the disk fills partway
+            // through, so a prefix lands, then the write throws.
+            realFs.writeSync(file, data.slice(0, 20))
+            throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+          }
+          realFs.writeFileSync(file, data, options)
+        }
+      )
+    }
+    const store = new LogStore({ dir, fs: fs as never })
+    const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
+    expect(store.importLegacy([chunk])).toEqual({ lines: 0, failed: 1, failedMissionIds: [ID] })
+    // No partial log a later import would skip as finished, and no stray temporary copy.
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('never removes a log that appeared while the rename was refused', () => {
+    const fs = {
+      ...realFs,
+      renameSync: vi.fn((_tmp: string, file: string) => {
+        realFs.writeFileSync(file, '{"seq":1}\n') // another writer got there first
+        throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+      })
+    }
+    const store = new LogStore({ dir, fs: fs as never })
+    const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
+    expect(store.importLegacy([chunk]).failed).toBe(1)
+    expect(realFs.readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).toBe('{"seq":1}\n')
+  })
+
+  it('never removes a log another writer made when opening it for the direct write fails', () => {
+    const fs = {
+      ...realFs,
+      renameSync: vi.fn(() => {
+        throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+      }),
+      openSync: vi.fn((file: realFs.PathLike) => {
+        realFs.writeFileSync(file, '{"seq":1}\n') // a complete log appears meanwhile
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      })
+    }
+    const store = new LogStore({ dir, fs: fs as never })
+    const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
+    expect(store.importLegacy([chunk]).failed).toBe(1)
+    expect(realFs.readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).toBe('{"seq":1}\n')
+  })
+
+  it('counts a mission whose old log could not be written, and keeps importing the rest', () => {
+    const OTHER = '01HV0000000000000000000002'
+    const fs = {
+      ...realFs,
+      writeFileSync: vi.fn((file: realFs.PathOrFileDescriptor, data: string) => {
+        if (String(file).includes(ID)) throw new Error('ENOSPC: no space left on device')
+        realFs.writeFileSync(file, data)
+      })
+    }
+    const store = new LogStore({ dir, fs: fs as never })
+    const chunks = [
+      { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'lost' },
+      { id: 'u2', deploymentId: OTHER, timestamp: 1, stream: 'stdout' as const, text: 'kept' }
+    ]
+    expect(store.importLegacy(chunks)).toEqual({ lines: 1, failed: 1, failedMissionIds: [ID] })
+    expect(readdirSync(dir)).toEqual([`${OTHER}.jsonl`])
+  })
+
+  it('counts a mission whose old lines could not be redacted, and writes none of them', () => {
+    const store = new LogStore({ dir })
+    const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'x' }
+    const broken = (): string => {
+      throw new Error('secret list unavailable')
+    }
+    expect(store.importLegacy([chunk], broken)).toEqual({
+      lines: 0,
+      failed: 1,
+      failedMissionIds: [ID]
+    })
+    expect(readdirSync(dir)).toEqual([])
   })
 
   it('shortens huge imported lines and drops an unknown thought kind', async () => {
@@ -344,7 +540,7 @@ describe('LogStore', () => {
       text: 'y'.repeat(100_000),
       thoughtKind: 5
     }
-    expect(store.importLegacy([chunk as never])).toBe(1)
+    expect(store.importLegacy([chunk as never]).lines).toBe(1)
     const [entry] = await store.history(ID)
     expect(entry.text.endsWith('[line shortened]')).toBe(true)
     expect(entry).not.toHaveProperty('thoughtKind')
@@ -354,7 +550,7 @@ describe('LogStore', () => {
     const store = new LogStore({ dir })
     const good = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout' as const, text: 'ok' }
     const chunks = [null, 'text', { deploymentId: 5 }, { deploymentId: ID, text: 7 }, good]
-    expect(store.importLegacy(chunks as never)).toBe(1)
+    expect(store.importLegacy(chunks as never).lines).toBe(1)
     expect((await store.history(ID)).map((e) => e.text)).toEqual(['ok'])
   })
 
@@ -371,6 +567,40 @@ describe('LogStore', () => {
     store.importLegacy([chunk], (text) => text.split(key).join('[redacted]'))
     expect((await store.history(ID)).map((e) => e.text)).toEqual(['ANTHROPIC_API_KEY=[redacted]'])
     expect(readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).not.toContain(key)
+  })
+
+  // The save can keep its old lines after a finished import (the confirming
+  // write failed). If the player removed a key before the retry, the retry
+  // redacts less, and must not put that key back on disk.
+  const KEY = 'sk-ant-removed-0123456789'
+  const hideKey = (text: string): string => text.split(KEY).join('[redacted]')
+  const keyChunks = [1, 2].map((i) => ({
+    id: `u${i}`,
+    deploymentId: ID,
+    timestamp: i,
+    stream: 'stdout' as const,
+    text: `line ${i} ANTHROPIC_API_KEY=${KEY}`
+  }))
+
+  it('keeps a finished import when a retry knows fewer keys', async () => {
+    new LogStore({ dir }).importLegacy(keyChunks, hideKey)
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(keyChunks)).toEqual({ lines: 0, failed: 0, failedMissionIds: [] })
+    expect(readFileSync(path.join(dir, `${ID}.jsonl`), 'utf8')).not.toContain(KEY)
+  })
+
+  it('keeps lines already hidden when a retry rewrites a partial log', async () => {
+    const first = { ...keyChunks[0], id: `${ID}:1`, seq: 1, text: hideKey(keyChunks[0].text) }
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n')
+    const store = new LogStore({ dir })
+    expect(store.importLegacy(keyChunks, hideKey).lines).toBe(2)
+    // A retry that no longer knows the key still keeps line 1 hidden.
+    writeFileSync(path.join(dir, `${ID}.jsonl`), JSON.stringify(first) + '\n')
+    expect(new LogStore({ dir }).importLegacy(keyChunks).lines).toBe(2)
+    expect((await new LogStore({ dir }).history(ID)).map((e) => e.text)).toEqual([
+      'line 1 ANTHROPIC_API_KEY=[redacted]',
+      `line 2 ANTHROPIC_API_KEY=${KEY}`
+    ])
   })
 })
 
@@ -438,6 +668,35 @@ describe('log folders and startup', () => {
     }
   })
 
+  it('confirms exactly the mission ids whose logs could not be moved', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'mechbay-logs-'))
+    try {
+      const chunk = { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'x' }
+      const run = (fs: typeof realFs): string[] => {
+        const confirmLegacyLogsMoved = vi.fn()
+        prepareLogStore(new LogStore({ dir, fs: fs as never }), {
+          getHealth: () => ({ ok: true }),
+          getState: () => ({ deployments: [] }),
+          startedFresh: () => false,
+          takeLegacyLogChunks: () => [chunk],
+          confirmLegacyLogsMoved
+        } as never)
+        expect(confirmLegacyLogsMoved).toHaveBeenCalledOnce()
+        return confirmLegacyLogsMoved.mock.calls[0][0]
+      }
+      const full = {
+        ...realFs,
+        writeFileSync: () => {
+          throw new Error('ENOSPC: no space left on device')
+        }
+      }
+      expect(run(full as never)).toEqual([ID])
+      expect(run(realFs)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('passes legacy lines through the given redaction on startup', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'mechbay-logs-'))
     try {
@@ -450,7 +709,8 @@ describe('log folders and startup', () => {
           startedFresh: () => false,
           takeLegacyLogChunks: () => [
             { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'key sk-secret-99' }
-          ]
+          ],
+          confirmLegacyLogsMoved: vi.fn()
         } as never,
         { redact: (text) => text.replace('sk-secret-99', '[redacted]') }
       )
@@ -471,7 +731,8 @@ describe('log folders and startup', () => {
         startedFresh: () => false,
         takeLegacyLogChunks: () => [
           { id: 'u1', deploymentId: ID, timestamp: 1, stream: 'stdout', text: 'kept line' }
-        ]
+        ],
+        confirmLegacyLogsMoved: vi.fn()
       } as never)
       expect(readdirSync(dir)).toEqual([`${ID}.jsonl`])
       expect((await store.history(ID)).map((e) => e.text)).toEqual(['kept line'])

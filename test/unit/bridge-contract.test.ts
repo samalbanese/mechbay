@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MechbayBridge } from '../../src/shared/bridge'
 import { missionStateOf } from '../../src/shared/bridge'
 import { IPC } from '../../src/shared/ipc-channels'
-import type { DeploymentStatus, LogChunk } from '../../src/shared/types'
+import type { DeploymentStatus, LogChunk, StateHealth } from '../../src/shared/types'
 
 const electron = vi.hoisted(() => {
   const listeners = new Map<string, (event: unknown, payload: unknown) => void>()
@@ -50,6 +50,19 @@ describe('MechbayBridge preload', () => {
       IPC.LOG_HISTORY,
       '01J9Z1D0EP000000000000005',
       40
+    )
+  })
+
+  it('delivers save health changes and unsubscribes cleanly', () => {
+    const seen: StateHealth[] = []
+    const off = bridge.onStateHealthChange((health) => seen.push(health))
+    electron.listeners.get(IPC.STATE_HEALTH_CHANGED)?.({}, { ok: true, writeError: 'EPERM' })
+    electron.listeners.get(IPC.STATE_HEALTH_CHANGED)?.({}, { ok: true })
+    expect(seen).toEqual([{ ok: true, writeError: 'EPERM' }, { ok: true }])
+    off()
+    expect(electron.ipcRenderer.removeListener).toHaveBeenCalledWith(
+      IPC.STATE_HEALTH_CHANGED,
+      expect.any(Function)
     )
   })
 

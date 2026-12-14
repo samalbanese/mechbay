@@ -20,10 +20,6 @@
 - **The engineering log is linked from the README** (decisions,
   post-mortems, the design system, the art brief and the release
   checklist), with a short map of the quality gates.
-- **Every link points at the repository's current home**,
-  `github.com/relaywright/mechbay`: the package metadata, the release
-  publisher, the security policy, the issue templates, the in-app
-  upgrade-failure message, the landing page and the preview card.
 
 ### Fixed
 
@@ -40,6 +36,119 @@
   October 2026 undici advisories (TLS validation bypass, cache poisoning, denial of service), and
   `http-cache-semantics` to 4.3.0.
 - Electron stays on 39.8.10, which is end of life. A major Electron upgrade is still needed.
+
+## v1.4.4 - 2026-10-03
+
+A safety release: your saved bay and its logs are harder to lose, agents
+start only from where you installed them, and closing or recalling a mission
+always finishes cleanly.
+
+### Security
+
+- **Agents only start from where you installed them.** On Windows, a
+  project folder could hold a program named like an agent CLI (or like
+  `node`) and MechBay would run that instead of the real one when a mission
+  started there. MechBay now finds each CLI on your PATH without ever
+  looking in the project folder, starts it by its full path, and keeps the
+  project folder out of the search path the agent itself uses. CLIs
+  installed from the Microsoft Store keep working.
+- **Secrets that overlap are hidden completely.** When two saved keys
+  overlapped in a log line, part of one could show. The whole stretch is
+  now masked.
+
+### Fixed
+
+- **Old mission logs stay in your save until they are safely moved.**
+  Upgrading a v1.4.0 bay used to take the old logs out of the saved file
+  before they were written to their new files. Now each mission's lines
+  stay in the save until its new log is confirmed complete, and a launch
+  that was interrupted picks up where it left off. A log file left half
+  written is replaced (lines it already had stay hidden, even if you
+  removed a key since), and leftover temporary files are cleaned up.
+- **A failed save is no longer silent.** If MechBay cannot write your bay
+  (a sync tool holding the file, a full disk), the header shows NOT SAVING
+  and a dialog explains what to try. MechBay keeps trying, and the badge
+  clears as soon as a save works.
+- **A damaged save can't stop MechBay from opening.** A save with broken
+  entries is set aside with a backup and a fresh bay starts, with a notice
+  saying so. Anything else unexpected while loading opens the bay without
+  saving, instead of crashing.
+- **Closing MechBay waits for missions that are still stopping.** A
+  mission recalled just before closing could be cut off before it saved
+  its outcome. Closing now waits for every stop in progress (within the
+  same 8 second limit), records each mech's memory before the slower diff
+  summary, and on Windows never leaves an agent running behind a stuck
+  stop.
+- **A recalled mech stands down before it goes out again.** Its slot is
+  not handed to the next mission in line until its agent has actually
+  stopped, even when you recall it while its agent is still starting, and
+  sending it out right away says it is still standing down.
+- **Switching runtimes from the mech's panel works.** A switch that gives
+  the mech more freedom (for example Claude to Gemini) failed there with
+  "Confirm the switch" and nothing to click. The panel now asks first, as
+  Mech Settings does.
+- **The bay no longer freezes when you toggle reduced motion** while a
+  mech holds a data link to a building.
+- **A downed mech shows one set of damage effects**, however often it
+  fails, and stands back up cleanly when you send it out again.
+- **Crew cards show a queued mission's place in line in full**
+  ("Queued · #2") instead of cutting it off, and diff line numbers are
+  easier to read on added and removed lines.
+- A mech whose saved autonomy level is unrecognized shows "Unknown"
+  instead of guessing.
+- The v1.4.2 notes said nothing in the app was smaller than 11px. That
+  holds for the panels, but labels drawn on the bay map can be smaller at
+  the default zoom. The v1.4.2 entry below now says so.
+
+## v1.4.3 - 2026-10-03
+
+Polish on top of v1.4.2: the bay fills its panel, crew cards stay tidy,
+and error messages read like sentences.
+
+### Fixed
+
+- **The whole bay shows, at any zoom.** The bay was drawn on a
+  fixed-shape canvas centered in the wider panel. On a wide window that
+  clipped the tip of the deck next to Foundry, and zooming in cut the floor
+  off along straight vertical edges. The canvas now fills the panel: the
+  bay stays the same size, a wide window shows more hangar around it, and
+  the radar minimap sits in the panel's top-right corner.
+- **The mouse wheel zooms toward the cursor.** Zooming in always drifted
+  toward Foundry, wherever the cursor was. The building under the cursor
+  now stays under it.
+- **Crew cards never overlap.** On narrow cards the mech's status ran into
+  its stat line. The two now share one row, and a card too narrow for both
+  hides the stat line while the mech is busy. The DEPLOYED tag on a card
+  is hidden whenever the card is too narrow to show it clear of the
+  portrait, instead of being cut off as "DEPLOYE".
+- **Facility names stay on top.** A mech working at a facility used to
+  stand over the facility's name. Names now draw above every mech and
+  building, and the map's corner labels have a dark halo so the floor
+  running under them no longer washes them out.
+- **No false "lance at capacity" warning.** Deploying with a free slot
+  briefly showed LANCE AT CAPACITY and a "holding position" radio line
+  before the mech set off. Both now appear only when the mission really
+  waits, and a holding line still waiting its turn on screen is dropped if
+  the mission sets off first. Atlas's working line, which also sounded
+  like a queue warning, now says "Digging in at ...".
+- **Plain error messages.** A failed action showed Electron's wrapper text
+  ("Error invoking remote method ...") in front of the real reason. Every
+  panel now shows only the reason, in full, even when it names a folder
+  with brackets in its name.
+- **Old logs that fail to move are no longer silent.** When upgrading a
+  v1.4.0 bay, if a mission's log could not be written to its new file (a
+  full disk, a locked folder), MechBay now says so at startup and names the
+  backup that still holds every line. A log cut short by a full disk is
+  removed, so it is never mistaken for a complete one.
+- The Read only hint now says exactly what it promises: the agent can look
+  through the project, and the CLI blocks any change to project files.
+
+### Changed
+
+- Development dependencies: Vitest 5, Prettier 3.9.9, and newer
+  checkout and secret-scan actions in CI.
+- The project now lives at github.com/samalbanese/mechbay. Installers,
+  links and the "please report this" messages point there.
 
 ## v1.4.2 - 2026-10-02
 
@@ -73,9 +182,10 @@ each mech may do.
 
 ### Changed
 
-- **Text you can read.** Nothing in the app is smaller than 11px any more,
-  log and diff text is 13px, and the faintest grays are brighter. Bay
-  labels, unit plates and map tags grew to match.
+- **Text you can read.** Nothing in the app's panels is smaller than 11px
+  any more, log and diff text is 13px, and the faintest grays are brighter.
+  Bay labels, unit plates and map tags grew to match, though labels drawn
+  on the map itself can still be smaller at the default zoom.
 - **The queue is fair.** Missions you send while every slot is busy start
   in the order you sent them, every free slot fills, and a mech takes one
   mission at a time. A waiting mission shows its place in line.

@@ -60,7 +60,7 @@ NARRATION_DIRECTIVE = (
     "Before using tools, briefly state your immediate intent in one sentence, "
     "prefixed with [INTENT]. After a batch of roughly 3-5 tool calls, or when "
     "you reach a natural subtask boundary, emit a one-sentence reflection "
-    "prefixed with [FINDINGS]. Keep each bullet to a single line — no multi-line "
+    "prefixed with [FINDINGS]. Keep each bullet to a single line, never multi-line "
     "paragraphs. These bullets are for the operator's narrative view; do not "
     "describe the bullet system itself, just use it."
 )
@@ -294,7 +294,7 @@ def tool_read_file(args, workdir):
         return f"[ERROR] File not found: {p}"
     content = p.read_text(encoding="utf-8", errors="replace")
     if len(content) > 200_000:
-        return content[:100_000] + "\n...[TRUNCATED — file too large]...\n" + content[-100_000:]
+        return content[:100_000] + "\n...[TRUNCATED: file too large]...\n" + content[-100_000:]
     return content
 
 
@@ -441,7 +441,7 @@ def tool_find_files(args, workdir):
             continue
         matches.append(str(p.relative_to(base)))
         if len(matches) >= 200:
-            matches.append("...[TRUNCATED — too many matches]...")
+            matches.append("...[TRUNCATED: too many matches]...")
             break
     return "\n".join(sorted(matches)) or "No files found."
 
@@ -478,7 +478,7 @@ def tool_grep(args, workdir):
             if regex.search(line):
                 results.append(f"{rel}:{i}: {line.rstrip()}")
                 if len(results) >= 200:
-                    results.append("...[TRUNCATED — too many matches]...")
+                    results.append("...[TRUNCATED: too many matches]...")
                     return "\n".join(results)
 
     return "\n".join(results) or "No matches found."

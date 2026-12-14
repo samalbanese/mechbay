@@ -101,7 +101,7 @@ export function CrewRoster({
                 >
                   <i />
                   {mission
-                    ? missionStatusLabel(mission, state.deployments)
+                    ? missionStatusLabel(mission, state.deployments, { short: true })
                     : companion.cliAvailable
                       ? 'Ready'
                       : 'Setup needed'}

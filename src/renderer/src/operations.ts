@@ -16,11 +16,19 @@ export function isActiveMission(deployment: Deployment): boolean {
   return isActive(deployment.status)
 }
 
-/** Status text for one mission; queued missions show their place in line. */
-export function missionStatusLabel(d: Deployment, all: Deployment[]): string {
+/**
+ * Status text for one mission; queued missions show their place in line.
+ * `short` drops "in line" for a narrow crew card, where the full text is cut off.
+ */
+export function missionStatusLabel(
+  d: Deployment,
+  all: Deployment[],
+  { short = false }: { short?: boolean } = {}
+): string {
   if (d.status !== 'queued') return STATUS_LABELS[d.status]
   const position = queuePosition(all, d.id)
-  return position ? `Queued · #${position} in line` : STATUS_LABELS.queued
+  if (!position) return STATUS_LABELS.queued
+  return short ? `Queued · #${position}` : `Queued · #${position} in line`
 }
 
 export function currentMission(

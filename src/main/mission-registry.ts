@@ -2,6 +2,8 @@ import { isActive } from '../shared/mission-queue'
 import { setDeployment } from './deployment-patch'
 import type { StateManager } from './state-manager'
 
+export const MISSION_SHUTDOWN_BUDGET_MS = 8000
+
 export interface MissionHandle {
   abort: () => Promise<void>
 }
@@ -12,8 +14,13 @@ export interface MissionHandle {
  */
 export class MissionRegistry {
   private readonly handles = new Map<string, MissionHandle>()
+  private readonly stopping = new Map<string, Promise<void>>()
+  private readonly launching = new Set<string>()
+  /** The mech of each mission that is starting, running or stopping. */
+  private readonly mechs = new Map<string, string>()
   private readonly runs = new Set<Promise<void>>()
   private closingNow = false
+  private readonly closeListeners = new Set<() => void>()
 
   /** True once MechBay has begun closing: nothing new may start. */
   get closing(): boolean {
@@ -23,19 +30,77 @@ export class MissionRegistry {
   /** MechBay is closing: refuse new missions and stop any agent that still registers. */
   close(): void {
     this.closingNow = true
+    for (const listener of [...this.closeListeners]) {
+      try {
+        listener()
+      } catch (err) {
+        console.error('[missions] a close listener failed:', err)
+      }
+    }
+    this.closeListeners.clear()
+  }
+
+  /** Run `listener` once when closing begins. Returns a function that cancels it. */
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener)
+    return () => this.closeListeners.delete(listener)
   }
 
   set(missionId: string, handle: MissionHandle): void {
-    this.handles.set(missionId, handle)
+    const tracked: MissionHandle = { abort: () => this.stop(missionId, handle) }
+    this.handles.set(missionId, tracked)
     // An agent that finished starting after closing began: stop it now, or
     // it would outlive MechBay.
-    if (this.closingNow) {
-      void Promise.resolve()
-        .then(() => handle.abort())
-        .catch((err) => {
-          console.error(`[shutdown] abort failed for late mission ${missionId}:`, err)
-        })
-    }
+    if (this.closingNow) void tracked.abort()
+  }
+
+  private stop(missionId: string, handle: MissionHandle): Promise<void> {
+    const pending = this.stopping.get(missionId)
+    if (pending) return pending
+    const stopping = Promise.resolve()
+      .then(() => handle.abort())
+      .catch((err) => {
+        console.error(`[missions] stopping ${missionId} failed:`, err)
+      })
+      .finally(() => {
+        this.stopping.delete(missionId)
+        this.forgetMech(missionId)
+      })
+    this.stopping.set(missionId, stopping)
+    return stopping
+  }
+
+  /**
+   * A mission's agent is being started. Until endLaunch, its mech stays
+   * held even if the mission is recalled, since the agent may still appear.
+   */
+  beginLaunch(missionId: string, companionId: string): void {
+    this.launching.add(missionId)
+    this.mechs.set(missionId, companionId)
+  }
+
+  /** The launch returned or threw. A stop it began keeps the mech held. */
+  endLaunch(missionId: string): void {
+    this.launching.delete(missionId)
+    this.forgetMech(missionId)
+  }
+
+  private forgetMech(missionId: string): void {
+    if (this.launching.has(missionId) || this.stopping.has(missionId)) return
+    if (this.handles.has(missionId)) return
+    this.mechs.delete(missionId)
+  }
+
+  /**
+   * Mechs whose agent is starting or still stopping. The queue keeps their
+   * slot taken and a new mission for them waits: a recalled agent may
+   * otherwise run beside its mech's next one.
+   */
+  heldMechs(): Set<string> {
+    // Not every mission with a handle: an agent that survives its
+    // time-bounded stop keeps its handle, and would hold the line forever.
+    const ids = [...this.launching, ...this.stopping.keys()]
+    return new Set(ids.flatMap((id) => this.mechs.get(id) ?? []))
   }
 
   get(missionId: string): MissionHandle | undefined {
@@ -44,10 +109,15 @@ export class MissionRegistry {
 
   delete(missionId: string): void {
     this.handles.delete(missionId)
+    this.forgetMech(missionId)
   }
 
   ids(): string[] {
     return [...this.handles.keys()]
+  }
+
+  stoppingIds(): string[] {
+    return [...this.stopping.keys()]
   }
 
   /** Follow a launched mission until it has written its outcome, log and memory. */
@@ -62,19 +132,25 @@ export class MissionRegistry {
 
   /** Stop every running agent; gives up waiting after `timeoutMs`. Never rejects. */
   async abortAll(timeoutMs: number): Promise<void> {
-    // Through a promise, so a handle that throws instead of rejecting cannot
-    // stop the others from being aborted.
+    // A mission can finish and lose its handle while its process tree is
+    // still stopping. Keep waiting for that stop too.
     await withTimeout(
-      Promise.allSettled(
-        [...this.handles.values()].map((h) => Promise.resolve().then(() => h.abort()))
-      ),
+      Promise.allSettled([
+        ...[...this.handles.values()].map((h) => h.abort()),
+        ...this.stopping.values()
+      ]),
       timeoutMs
     )
   }
 
   /** Wait for every launched mission to save its outcome; gives up after `timeoutMs`. Never rejects. */
   async settleAll(timeoutMs: number): Promise<void> {
-    await withTimeout(Promise.all([...this.runs]), timeoutMs)
+    // A launch may register its stop after abortAll's sweep. Once the runs
+    // have saved, keep waiting for those late stops within the same budget.
+    await withTimeout(
+      Promise.all([...this.runs]).then(() => Promise.allSettled([...this.stopping.values()])),
+      timeoutMs
+    )
   }
 }
 
@@ -104,7 +180,7 @@ export async function shutdownMissions(deps: {
   logs: { flushAll(): void }
   timeoutMs?: number
 }): Promise<void> {
-  const budget = deps.timeoutMs ?? 8000
+  const budget = deps.timeoutMs ?? MISSION_SHUTDOWN_BUDGET_MS
   const deadline = Date.now() + budget
   deps.missions.close()
   try {

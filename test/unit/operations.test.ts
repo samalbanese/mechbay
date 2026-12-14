@@ -76,6 +76,14 @@ describe('fleet operations', () => {
     expect(missionStatusLabel(mission('working'), all)).toBe('Working')
     expect(missionStatusLabel(mission('cancelled'), all)).toBe('Cancelled')
   })
+  it('gives a crew card the short place in line', () => {
+    const queued = mission('queued', { id: 'queued', startedAt: 2000 })
+    const all = [queued, mission('working')]
+    expect(missionStatusLabel(queued, all, { short: true })).toBe('Queued · #1')
+    expect(missionStatusLabel(mission('working'), all, { short: true })).toBe('Working')
+    // A queued mission missing from the list still reads plainly.
+    expect(missionStatusLabel(queued, [], { short: true })).toBe('Queued')
+  })
 })
 
 describe('noun', () => {

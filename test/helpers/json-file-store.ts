@@ -2,9 +2,10 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import type { StoreLike } from '../../src/main/state-manager'
 
 /**
- * A StoreLike backed by a real JSON file, read and written the way
- * electron-store 10 (conf 14) does: the whole object, tab-indented. Lets
- * the migration guard compare files byte for byte.
+ * A StoreLike backed by a real JSON file, using electron-store 11
+ * (conf 15)'s whole-object, tab-indented JSON format. This helper writes
+ * directly; production writes a temporary file and renames it. Lets the
+ * migration guard compare files byte for byte.
  */
 export class JsonFileStore implements StoreLike {
   constructor(readonly path: string) {}

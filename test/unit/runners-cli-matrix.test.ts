@@ -6,6 +6,7 @@ import { ClaudeRunner } from '../../src/main/runners/claude'
 import { CodexRunner } from '../../src/main/runners/codex'
 import { GeminiRunner } from '../../src/main/runners/gemini'
 import { HermesRunner } from '../../src/main/runners/hermes'
+import { withAbsolutePath } from '../../src/main/runners/base'
 
 /**
  * Every CLI-backed runner shares one spawn implementation (CliRunner
@@ -131,7 +132,7 @@ describe.each(CASES)('$label runner', ({ Runner, expectedCommand, expectedArgs, 
     })
 
     await runner.spawn('/tmp', 'say hi')
-    expect(spawnCalls).toEqual([[expectedCommand, expectedArgs('say hi')]])
+    expect(spawnCalls).toEqual([['/fake/' + expectedCommand, expectedArgs('say hi')]])
   })
 
   it('does not hang when spawn emits error (ENOENT)', async () => {
@@ -162,12 +163,16 @@ describe('CliRunner spawn safety', () => {
     await runner.spawn('/tmp/project', 'say hi')
 
     expect(spawnProcess).toHaveBeenCalledWith(
-      'claude',
+      '/fake/claude',
       ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits'],
       {
         cwd: '/tmp/project',
         shell: false,
-        detached: process.platform !== 'win32'
+        detached: process.platform !== 'win32',
+        env: withAbsolutePath({
+          ...process.env,
+          ...(process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {})
+        })
       }
     )
   })
