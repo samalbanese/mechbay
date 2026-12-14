@@ -52,7 +52,7 @@
   letter-spacing: 0.035em;
   white-space: nowrap;
 }
-.command-state span:nth-child(2) {
+.command-state .simulation-label {
   color: var(--green);
 }
 .header-separator {

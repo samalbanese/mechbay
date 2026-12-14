@@ -516,7 +516,7 @@ function App(): React.JSX.Element {
   if (error) {
     return (
       <div style={shellStyle}>
-        <h1>⚙ MECHBAY · BOOT ERROR</h1>
+        <h1>MECHBAY BOOT ERROR</h1>
         <pre style={{ color: '#c44' }}>{error}</pre>
         {(state?.settings.crtOverlay ?? true) && <CrtOverlay />}
         {!bootDone && (

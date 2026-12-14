@@ -25,7 +25,7 @@ const atlas = {
 function pickRuntime(value: string): void {
   render(<CompanionPanel companion={atlas} deployments={[]} facilities={[]} />)
   fireEvent.change(screen.getByLabelText('Agent runtime'), { target: { value } })
-  fireEvent.click(screen.getByRole('button', { name: 'APPLY' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
 }
 
 describe('mech panel runtime switch', () => {
@@ -33,10 +33,10 @@ describe('mech panel runtime switch', () => {
     pickRuntime('gemini')
 
     const alert = screen.getByRole('alert', { name: 'Confirm runtime switch' })
-    expect(alert.textContent).toContain('On GEMINI CLI, this mech runs at Full')
+    expect(alert.textContent).toContain('On Gemini CLI, this mech runs at Full')
     expect(configureCompanion).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'SWITCH ANYWAY' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Switch anyway' }))
     await waitFor(() =>
       expect(configureCompanion).toHaveBeenCalledWith({
         companionId: 'atlas',
@@ -48,13 +48,13 @@ describe('mech panel runtime switch', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('CANCEL leaves the mech alone', () => {
+  it('Cancel leaves the mech alone', () => {
     pickRuntime('hermes')
     expect(screen.getByRole('alert').textContent).toContain(
       'MechBay cannot limit what this mech does'
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'CANCEL' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(configureCompanion).not.toHaveBeenCalled()
   })

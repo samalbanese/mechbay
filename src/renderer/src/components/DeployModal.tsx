@@ -182,7 +182,7 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
     if (!cliAvailable) {
       return {
         style: deployButtonDisabledStyle,
-        title: `${RUNTIME_NAMES[runtime]} CLI not found. Install it, then restart MechBay to deploy.`
+        title: `${RUNTIME_NAMES[runtime]} not found. Install it, then restart MechBay to deploy.`
       }
     }
     if (!hasText) {
@@ -274,7 +274,7 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
               title="Clear prompt and reset"
               aria-label="Clear prompt"
             >
-              ⌫ RESET
+              Reset
             </button>
           )}
         </div>
@@ -282,8 +282,9 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
         {/* CLI unavailable banner */}
         {!cliAvailable && (
           <div style={bannerStyle} role="alert">
-            <span style={bannerIconStyle}>⚠</span>
-            <span>{RUNTIME_NAMES[runtime]} CLI NOT DETECTED · install and restart to deploy</span>
+            <span>
+              {RUNTIME_NAMES[runtime]} not detected. Install it, then restart MechBay to deploy.
+            </span>
           </div>
         )}
 
@@ -305,7 +306,6 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
                     aria-pressed={isActive}
                     aria-label={`${prompt.label} quick prompt`}
                   >
-                    {prompt.icon && <span style={chipIconStyle}>{prompt.icon}</span>}
                     {prompt.label}
                   </button>
                 )
@@ -355,7 +355,7 @@ export function DeployModal(props: DeployModalProps): React.JSX.Element {
             style={isLoading ? cancelButtonDisabledStyle : cancelButtonStyle}
             aria-label="Cancel deployment"
           >
-            CANCEL
+            Cancel
           </button>
           <button
             ref={deployButtonRef}
@@ -417,7 +417,6 @@ const resetButtonStyle: React.CSSProperties = {
   color: colors.textDim,
   padding: '4px 10px',
   fontSize: fontSize.small,
-  letterSpacing: '0.1em',
   cursor: 'pointer',
   fontFamily: 'inherit',
   transition: 'all 0.15s ease'
@@ -429,16 +428,11 @@ const bannerStyle: React.CSSProperties = {
   color: colors.statusFailedLight,
   padding: '10px 14px',
   fontSize: fontSize.small,
-  letterSpacing: '0.08em',
   marginBottom: 16,
   display: 'flex',
   alignItems: 'center',
   gap: 8,
   borderRadius: 2
-}
-
-const bannerIconStyle: React.CSSProperties = {
-  fontSize: 14
 }
 
 const chipsSectionStyle: React.CSSProperties = {
@@ -451,11 +445,6 @@ const chipRowStyle: React.CSSProperties = {
   gap: 8
 }
 
-const chipIconStyle: React.CSSProperties = {
-  marginRight: 4,
-  fontSize: fontSize.body
-}
-
 function getChipStyle(isActive: boolean, isHovered: boolean): React.CSSProperties {
   const base: React.CSSProperties = {
     background: isActive ? colors.amber : colors.borderHud,
@@ -463,7 +452,6 @@ function getChipStyle(isActive: boolean, isHovered: boolean): React.CSSPropertie
     border: `1px solid ${colors.amber}`,
     padding: '7px 14px',
     fontSize: fontSize.small,
-    letterSpacing: '0.06em',
     cursor: 'pointer',
     fontFamily: 'inherit',
     fontWeight: isActive ? 'bold' : 'normal',
@@ -523,7 +511,6 @@ const cancelButtonStyle: React.CSSProperties = {
   border: `1px solid ${colors.textDim}`,
   padding: '10px 24px',
   fontSize: fontSize.body,
-  letterSpacing: '0.12em',
   cursor: 'pointer',
   fontFamily: 'inherit',
   fontWeight: 'bold',
@@ -543,7 +530,6 @@ const deployButtonBaseStyle: React.CSSProperties = {
   padding: '10px 28px',
   fontSize: fontSize.body,
   fontWeight: 'bold',
-  letterSpacing: '0.12em',
   cursor: 'pointer',
   fontFamily: 'inherit',
   border: 'none',

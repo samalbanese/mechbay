@@ -102,7 +102,7 @@ try {
     await page.waitForTimeout(800)
     await page.screenshot({ path: join(output, 'mechbay-debrief.png') })
     await page.waitForTimeout(2800)
-    await debrief.getByRole('button', { name: 'MARK REVIEWED' }).click()
+    await debrief.getByRole('button', { name: 'Mark reviewed' }).click()
     await page.getByRole('button', { name: 'OPERATIONS', exact: true }).click()
     await page.waitForTimeout(800)
     await page.screenshot({ path: join(output, 'mechbay-results.png') })

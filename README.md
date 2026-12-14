@@ -75,7 +75,7 @@ npm install
 npm run demo
 ```
 
-Look for **SIMULATION ONLINE** and choose **Research Lab · demo-facility** on a fresh bay. This folder contains the sample `reactor-control` project. The agents are simulated, but they edit real files in whichever folder you select. Keep the sample folder selected for a practice run.
+Look for **SIMULATION** and choose **Research Lab · demo-facility** on a fresh bay. This folder contains the sample `reactor-control` project. The agents are simulated, but they edit real files in whichever folder you select. Keep the sample folder selected for a practice run.
 
 Press **1** to pick Atlas, then **Ctrl+N**. Enter a task and press **Ctrl+Enter** to dispatch. Follow the scripted log and click **Review mission** when it finishes. Select a file to see the actual changes. Demo mode saves its own bay separately.
 
@@ -232,7 +232,7 @@ Open **Review** to see pending reports or use **Ctrl+K** to find a previous task
 
 **Check shared work before exporting.** The report lists the paths captured when a mission ended. The viewer and export read the current files against the starting commit. Other edits can appear, including changes made after the mission. MechBay warns before dispatch when another mission is using the same folder, then highlights matching paths in overlapping reports. These warnings cannot tell you who made each edit.
 
-**COPY PATCH** puts the whole mission on the clipboard as one unified diff, and **SAVE PATCH…** writes it to a `.patch` file named after the mech, the project and the time. The file opens with a plain-text header (mech, project, task, baseline commit, completion time) that `git apply` and `patch -p1` skip, then one `diff --git` section per changed file. New files are marked as created from `/dev/null`, binary files get git's own marker, and a file too large to export in full is named in the header so you know the patch is partial.
+**Copy patch** puts the whole mission on the clipboard as one unified diff, and **Save patch…** writes it to a `.patch` file named after the mech, the project and the time. The file opens with a plain-text header (mech, project, task, baseline commit, completion time) that `git apply` and `patch -p1` skip, then one `diff --git` section per changed file. New files are marked as created from `/dev/null`, binary files get git's own marker, and a file too large to export in full is named in the header so you know the patch is partial.
 
 The diff viewer and the exporter only read files the mission itself reported as changed, and they refuse paths that escape the project, including through symlinks.
 

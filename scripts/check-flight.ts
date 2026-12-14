@@ -60,7 +60,7 @@ try {
   await page.keyboard.press('Escape')
   await shoot('inbox')
   await button('Review mission: Atlas-Prime').click()
-  await button('MARK REVIEWED').click()
+  await button('Mark reviewed').click()
   await page.getByText('All caught up.').waitFor()
   await page.reload()
   await page.locator('[data-boot="revealed"]').waitFor()

@@ -68,20 +68,25 @@ export function HudHeader({
         </div>
       </div>
       <div className="command-state">
-        <span className="status-dot" />
-        <span>{demo ? 'SIMULATION ONLINE' : 'LOCAL COMMAND ONLINE'}</span>
+        {/* Status words appear only for an exception; the normal local bay shows none. */}
+        {demo && (
+          <>
+            <span className="status-dot" />
+            <span className="simulation-label">SIMULATION</span>
+            <span className="header-separator">/</span>
+          </>
+        )}
         {notSaving && (
           <>
-            <span className="header-separator">/</span>
             <span
               className="not-saving"
               title="MechBay is not saving your bay right now. Changes may be lost when it closes."
             >
               NOT SAVING
             </span>
+            <span className="header-separator">/</span>
           </>
         )}
-        <span className="header-separator">/</span>
         <LanceGauge state={state} />
       </div>
       <button className="command-launch" onClick={onCommand} aria-label="Search commands">
@@ -113,7 +118,7 @@ export function HudHeader({
           + Import projects
         </button>
         <button className="secondary-action settings-action" onClick={onSettingsClick}>
-          <span aria-hidden="true">⚙</span> Settings
+          Settings
         </button>
       </nav>
     </header>

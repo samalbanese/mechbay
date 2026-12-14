@@ -20,7 +20,7 @@ A return never takes focus. Provide a next action for failed, recalled and archi
 
 ## Motion and resizing
 
-Use a subtle status pulse, short panel reveal, and restrained portrait hover movement alongside the existing Phaser animation. Honor reduced motion for HTML and the app's motion setting for the bay. Scale the canvas against both the actual parent's width and height after layout changes; assert that it fits during capture. Below 900px, stack the command views. Narrow screens use a scrollable crew roster.
+Pulse only what is in progress (a mech out on a mission, the lance at capacity, a fresh computer callout); steady status lamps and selections hold still. Use a short panel reveal and restrained portrait hover movement alongside the existing Phaser animation. Honor reduced motion for HTML and the app's motion setting for the bay. Scale the canvas against both the actual parent's width and height after layout changes; assert that it fits during capture. Below 900px, stack the command views. Narrow screens use a scrollable crew roster.
 
 ## Bay motion and feedback
 
